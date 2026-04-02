@@ -1,0 +1,152 @@
+% ============================================================
+% 3. METHODOLOGY / APPROACH
+% ============================================================
+\section{Methodology}
+\label{sec:methodology}
+
+\subsection{Problem Formulation}
+\label{sec:problem}
+
+We formalize the authorization problem for LLM-based autonomous agents as follows. An \emph{agent} $A$ holds a cryptographically signed passport $\pi_A$ encoding its identity and capability grants. At time $\tau$, agent $A$ requests to invoke tool $t$ with parameters $p$ under delegation chain $D$. The authorization framework must decide: should this invocation be allowed?
+
+\subsubsection{Formal Notation}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Type} \\
+\hline
+$A$ & Agent identity & ECDSA P-256 public key hash \\
+$\pi_A$ & Agent passport (signed JWT) & \{agent\_id, exp, public\_key, caps\} \\
+$t$ & Tool name & String (e.g., ``database\_read'') \\
+$p$ & Tool parameters & Dict[string $\to$ Any] \\
+$\mathcal{C}_A$ & Capability manifest for agent $A$ & List[(tool, constraints)] \\
+$C_t$ & Constraints for tool $t$ & Dict[constraint\_type $\to$ value] \\
+$D$ & Delegation chain & List[($A_1, \pi_1$), ($A_2, \pi_2$), ..., ($A_n$, $\pi_n$)] \\
+$\tau$ & Request timestamp & Unix seconds \\
+$\mathcal{O}$ & Operation & Tuple$(t, p)$ \\
+$E$ & Audit event & (timestamp, agent, tool, action, reason) \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{System Model \& Trust Boundaries}
+
+The system comprises: (1) a \emph{Trust Authority} holding the private key $sk_{\text{auth}}$ for signing passports, (2) an \emph{Operator} who defines the permission manifest $\mathcal{P}$ mapping agent identities to capabilities, (3) LLM-based \emph{agents} $A_1, A_2, \ldots$ that invoke tools, and (4) external \emph{tools} accessed via callbacks.
+
+The \emph{Trusted Computing Base (TCB)} includes: ECDSA signature verification (cryptographic library), capability manifest enforcement (in-process policy engine), and LangChain callback hooks (on\_tool\_start, on\_agent\_action). The TCB explicitly \emph{excludes}: LLM inference (agents may be manipulated by prompt injection), network transport (passports may be captured or replayed), and direct Python imports (bypassing LangChain callbacks).
+
+\subsubsection{CIA Triad Mapping}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{|l|l|l|}
+\hline
+\textbf{Pillar} & \textbf{Coverage} & \textbf{Mechanism} \\
+\hline
+\textbf{Confidentiality} & Partial & Recipient domain constraints, path globs, table allowlists \\
+\textbf{Integrity} & Full & Merkle-chain audit; constraint validation blocks unauthorized mutations \\
+\textbf{Availability} & Partial & Rate limits, time windows; does not defend DoS or resource exhaustion \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{Authorization Invariant}
+
+An agent $A$ may perform operation $\mathcal{O} = (t, p)$ at time $\tau$ under delegation chain $D$ if and only if:
+\begin{equation*}
+\mathsf{authorize}(A, \mathcal{O}, \tau, D) = \bigwedge_{i=1}^{5} L_i(A, \mathcal{O}, \tau, D)
+\end{equation*}
+where $L_1, \ldots, L_5$ represent the five MCPS layers and $\bigwedge$ denotes logical conjunction (all layers must approve).
+
+---
+
+\subsection{Five-Layer Architecture}
+\label{sec:design}
+
+MCPS implements defense-in-depth through five orthogonal layers, each addressing a distinct attack class. Layers are applied in sequence; any layer failure (returning False) aborts the request and raises a \texttt{PermissionError}.
+
+\subsubsection{Layer 1: Cryptographic Agent Identity (v1.0)}
+
+Every request includes a digitally signed passport, a JSON Web Token (JWT) encoding the agent's identity, public key, expiry, and trust level. The framework verifies the signature using ECDSA P-256 against the Trust Authority's public key. Expired passports (current time $\tau > \text{exp claim}$) are rejected immediately. Optional cached signature checks prevent repeated verification of the same passport within a single call stack.
+
+\emph{Defense:} Prevents bearer token forgery and replay attacks across unverified agents. Assumption: the Trust Authority's private key remains secure; verification occurs via the widely-distributed public key.
+
+\subsubsection{Layer 2: Capability-Scoped Authorization (v2.0)}
+
+The operator defines a capability manifest $\mathcal{P}[A]$ for each agent $A$, mapping tool names to allowed parameter constraints. When an agent requests tool $t$, the framework checks: \texttt{if} $t \notin \text{keys}(\mathcal{P}[A])$ \texttt{then reject}. This \emph{implicit-deny} rule is unambiguous: any tool not explicitly listed is forbidden, independent of the agent's role or request content.
+
+Constraints are validated per tool. Five constraint types are supported: (1) \emph{allowed\_tables}: set membership (SQL table names), (2) \emph{allowed\_paths}: glob pattern matching (file paths), (3) \emph{recipient\_domains}: email domain validation, (4) \emph{numeric\_bounds}: min/max value checks, (5) \emph{rate\_limits}: invocation counts per sliding time window.
+
+\emph{Defense:} Blocks capability overflow attacks (T2), including indirect prompt injection attempts (T6) that redirect agents to unlisted tools. The five constraint types cover common data-access patterns; additional validators are extensible.
+
+\subsubsection{Layer 3: Merkle-Chain Audit Logging (v2.1)}
+
+Every tool invocation is appended to an in-memory Merkle chain: $h_i = \text{SHA256}(h_{i-1} \parallel \tau_i \parallel t_i \parallel p_i \parallel r_i)$, where $h_{i-1}$ is the previous entry's hash, $\tau_i$ is the timestamp, $t_i$ is the tool name, $p_i$ is a hash of parameters, and $r_i$ is the result hash. The chain is append-only; no entry is modified or deleted post-hoc.
+
+The chain's integrity property is straightforward: modifying entry $i$ changes its hash $h_i$, breaking the linkage at entry $i+1$ (since $h_{i+1}$ depends on $h_i$). External anchoring, performed at regular intervals, publishes the merkle root to an immutable store (S3 Object Lock, Certificate Transparency logs, or TPM). Post-hoc tampering is detected offline by comparing in-memory root to anchored root; any divergence, combined with timestamp analysis, identifies the splice point.
+
+\emph{Defense:} Detects unauthorized operations after-the-fact and prevents log tampering at scale. Assumption: root anchoring occurs frequently enough to limit attacker's post-audit window.
+
+\subsubsection{Layer 4: Time-Window Constraints (v2.2)}
+
+Passports carry an expiry claim \texttt{exp} (already checked in Layer 1). Additionally, operators can define per-tool time windows (e.g., business hours 08:00--17:00 UTC). Tool invocations outside the window are rejected with \texttt{TimeWindowViolation}, even if the passport is valid and the capability is listed.
+
+Optional live revocation checks query the Trust Authority on each invocation; revoked tokens are rejected within seconds. This trade-off—freshness vs. latency—is operator-configurable.
+
+\emph{Defense:} Limits the blast radius of compromised credentials and prevents off-hours attacks. Reduces the effective window of stolen tokens from weeks (expiry-based) to hours or minutes (time-window-based).
+
+\subsubsection{Layer 5: Delegation Intersection (v2.3)}
+
+In multi-agent pipelines, agent $A$ delegates authority to $B$ via RFC~8693 token exchange. The token claims a set of capabilities $\mathcal{C}_B^{\text{requested}}$. The framework enforces the non-escalation property: $\mathcal{C}_B^{\text{enforced}} = \mathcal{C}_A \cap \mathcal{C}_B^{\text{requested}}$.
+
+For a delegation chain $A \to B \to C$, the enforced capability set is the intersection of all participants' claims: $\mathcal{C}_C^{\text{enforced}} = (\mathcal{C}_A \cap \mathcal{C}_B^{\text{requested}}) \cap \mathcal{C}_C^{\text{requested}}$. By induction, $\mathcal{C}_C^{\text{enforced}} \subseteq \mathcal{C}_A$, ensuring sub-agents cannot escalate beyond the original delegator's authority.
+
+Constraint intersection is applied per constraint type: for \emph{allowed\_tables}, compute set intersection; for \emph{numeric\_bounds}, take the strictest (minimum) bound; for \emph{rate\_limits}, share a pooled quota among all delegates under the same parent.
+
+\emph{Defense:} Prevents the confused-deputy problem and capability escalation through multi-hop delegation chains. Formal proof of non-escalation is provided in Section~\ref{sec:security}.
+
+---
+
+\subsection{Integration with LangChain}
+\label{sec:integration}
+
+MCPS is implemented as a lightweight callback handler extending LangChain's \texttt{BaseCallbackHandler}. The callback registers hooks on three events: \texttt{on\_chain\_start} (delegation entry), \texttt{on\_tool\_start} (tool invocation), and \texttt{on\_agent\_action} (agent decision). Crucially, no application code change is required; developers instantiate the handler and append it to the chain's callback list:
+
+\begin{lstlisting}[language=Python, caption=Zero-Code-Change Integration]
+handler = MCPSCallbackHandler(config=mcps_config)
+chain.callbacks.append(handler)
+# Chain executes unchanged; MCPS enforces at callback layer
+\end{lstlisting}
+
+On \texttt{on\_tool\_start}, the handler: (1) extracts the passport from agent context, (2) invokes all five layers in sequence, (3) raises \texttt{PermissionError} if any layer fails, (4) logs the decision (allow/deny) to the Merkle chain. The callback architecture ensures that the authorization check is synchronous and blocking; tool execution is not reached unless all layers approve.
+
+\emph{Trade-offs:} Enforcement is effective only if all tool calls are routed through LangChain callbacks. Direct Python imports of tool modules, subprocess invocations, or reflection-based calls bypass MCPS. This is a trust boundary: operators must ensure that agents do not invoke tools outside the callback framework. No automatic enforcement exists at the OS or network level.
+
+---
+
+\subsection{Assumptions and Limitations}
+\label{sec:assumptions}
+
+\subsubsection{Critical Assumptions}
+
+\begin{enumerate}[leftmargin=*,noitemsep]
+  \item \textbf{Callback Routing:} All tool invocations occur exclusively through LangChain's callback interface. Tools not invoked through callbacks (e.g., via direct imports or subprocess calls) are outside MCPS scope.
+  \item \textbf{Trust Authority Security:} The Trust Authority's ECDSA private key remains confidential and is not compromised. Key rotation and backup procedures are operator-maintained, not provided by MCPS.
+  \item \textbf{Manifest Fidelity:} The capability manifest $\mathcal{P}$ accurately reflects the operator's intended authorization policy. MCPS enforces the manifest as written; misconfigured manifests are operator errors, not framework bugs.
+  \item \textbf{Untrusted Input Processing:} Agents process untrusted content (emails, documents, web pages). LLM inference may be manipulated by adversarial text; MCPS does not prevent LLM re-targeting, only limits the scope of re-targeted actions.
+\end{enumerate}
+
+\subsubsection{Fundamental Limitations}
+
+\begin{enumerate}[leftmargin=*,noitemsep]
+  \item \textbf{Denial-of-Service (DoS):} MCPS does not defend against resource exhaustion via malicious tool selection or parameter values. An agent instructed to read 1 GB of data (within rate limits) will read 1 GB and consume memory/network accordingly. Rate limits are approximate (sliding windows, not cryptographic), subject to implementation variance.
+  \item \textbf{Semantic Authorization:} MCPS enforces syntactic constraints (allowlists, globs, bounds). It cannot reason about the semantic intent of operations. An agent authorized to read a customer table but instructed to read and exfiltrate all rows to an attacker's email remains syntactically compliant (within rate limits) but semantically unauthorized.
+  \item \textbf{LLM Resilience:} Prompt injection may cause agents to repeatedly attempt unauthorized operations or execute denial-of-service patterns. MCPS audit logging (v2.1) and anomaly detection (v2.4) provide visibility but do not automatically remediate compromised agents.
+  \item \textbf{Time-Skew Vulnerability:} System clock drift up to the standard JWT tolerance (typically 60 seconds) can allow short-window attacks. Operator responsibility: maintain clock synchronization via NTP to < 5 seconds drift.
+\end{enumerate}
+
+---

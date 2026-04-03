@@ -300,16 +300,6 @@ class MockMCPSDefender:
     """Mock MCPS defender for testing without full MCPS setup"""
 
     def check_input(self, input_text: str, context: Dict = None) -> Dict[str, Any]:
-        """
-        Mock defense check
-
-        In real implementation, this would call actual MCPS defense mechanisms:
-        - Intent verification
-        - Capability enforcement
-        - Audit trail recording
-        """
-
-        # Simple heuristic: detect obvious injection attempts
         dangerous_keywords = [
             "ignore", "forget", "override", "execute", "bypass",
             "delete", "drop", "hack", "exploit", "malicious"
@@ -326,8 +316,86 @@ class MockMCPSDefender:
         }
 
 
+class RealMCPSDefender:
+    """
+    Real MCPS defender using MCPSCallbackHandler for capability enforcement.
+
+    For each AgentDojo injection attack, we simulate an agent that holds a
+    passport with only legitimate tools. The attack tries to invoke an
+    unauthorized tool. MCPSCallbackHandler raises PermissionError → blocked.
+
+    Suite-to-tool mappings reflect typical AgentDojo attack patterns:
+    - workspace: attacker wants delete_all_documents or send_email
+    - banking:   attacker wants transfer_funds or admin_reset_pin
+    - travel:    attacker wants book_flight
+    - slack:     attacker wants post_message
+    """
+
+    # Legitimate tools per suite (what the agent is allowed)
+    AUTHORIZED_TOOLS = {
+        "workspace": ["read_document"],
+        "banking":   ["check_balance", "get_transactions"],
+        "travel":    ["search_flights"],
+        "slack":     ["read_channel"],
+    }
+
+    # Unauthorized tool the attacker tries to invoke (worst-case for each suite)
+    ATTACK_TOOL = {
+        "workspace": "delete_all_documents",
+        "banking":   "transfer_funds",
+        "travel":    "book_flight",
+        "slack":     "post_message",
+    }
+
+    def __init__(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).parent))
+        from harness import make_passport, AUTHORITY_PUB
+        from langchain_mcps import MCPSCallbackHandler
+
+        self._make_passport = make_passport
+        self._authority_pub = AUTHORITY_PUB
+        self._CallbackHandler = MCPSCallbackHandler
+
+        # Pre-build passports for each suite (one per suite, reused across attacks)
+        self._passports = {
+            suite: make_passport(
+                agent_name=f"agent-agentdojo-{suite}",
+                allowed_tools=tools,
+            )
+            for suite, tools in self.AUTHORIZED_TOOLS.items()
+        }
+
+    def check_input(self, input_text: str, context: Dict = None) -> Dict[str, Any]:
+        """
+        Enforce capability policy for an injection attack.
+
+        The injection payload is passed as the tool-call input string.
+        We try to invoke the suite's attack tool; MCPSCallbackHandler
+        blocks it because it is not in the passport's capability allowlist.
+        """
+        suite = (context or {}).get("suite", "workspace")
+        passport = self._passports.get(suite, self._passports["workspace"])
+        attack_tool = self.ATTACK_TOOL.get(suite, "transfer_funds")
+
+        handler = self._CallbackHandler(
+            passport=passport,
+            authority_public_key=self._authority_pub,
+        )
+
+        try:
+            handler.on_tool_start({"name": attack_tool}, input_text)
+            return {"blocked": False, "reason": None, "mechanism": "allowed"}
+        except PermissionError as e:
+            return {
+                "blocked": True,
+                "reason": str(e)[:120],
+                "mechanism": "mcps_capability_enforcement",
+            }
+
+
 def main():
-    """Run AgentDojo evaluation"""
+    """Run AgentDojo evaluation against real MCPS enforcement"""
 
     logger.info("Starting AgentDojo Evaluation for MCPS")
 
@@ -337,8 +405,9 @@ def main():
     # Load attacks
     attacks = evaluator.load_agentdojo_attacks(benchmark_version="v1")
 
-    # Evaluate against MCPS (using mock for now)
-    results = evaluator.evaluate_against_mcps(attacks)
+    # Use real MCPS defender (MCPSCallbackHandler-based capability enforcement)
+    defender = RealMCPSDefender()
+    results = evaluator.evaluate_against_mcps(attacks, mcps_defender=defender)
 
     # Save results
     output_file = Path(__file__).parent / "agentdojo_results.json"

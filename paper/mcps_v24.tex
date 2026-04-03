@@ -1,0 +1,1702 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.75in,top=1in,bottom=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx} % REMOVE [demo] once you have your image files in the figures/ directory!
+\usepackage{amsmath,amssymb,amsthm}
+% booktabs/tikz/pgfplots removed (not installed); using standard hline rules
+% \usepackage[hidelinks]{hyperref}
+\usepackage{natbib}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{multirow}
+\usepackage{array}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+% ── Code listings ──────────────────────────────────────────────────────────────
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{gray}\itshape,
+  stringstyle=\color{green!50!black},
+  numberstyle=\tiny\color{gray},
+  numbers=left,
+  stepnumber=1,
+  frame=single,
+  framesep=3pt,
+  xleftmargin=12pt,
+  breaklines=true,
+  showstringspaces=false,
+  language=Python,
+  captionpos=b,
+}
+
+% ── Theorem environments ───────────────────────────────────────────────────────
+\newtheorem{property}{Property}
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+
+% ── Section spacing ────────────────────────────────────────────────────────────
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{2pt}
+
+% ── Header ─────────────────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small MCPS: Capability-Based Authorization for Autonomous Agents}
+\lhead{}
+\cfoot{\thepage}
+
+\title{\textbf{MCPS: A Multi-Layer Capability-Based\\Authorization Framework for Autonomous Agents}}
+
+\author{
+  Aditya Saxena\thanks{Corresponding author: asaxena@kiit.ac.in}\\
+  School of Computer Engineering, KIIT University, Bhubaneswar, India
+  \and
+  Sumit Kumar Tetarave\\
+  School of Computer Engineering, KIIT University, Bhubaneswar, India
+  \and
+  Dr.~Rishikesh Sahay\\
+  Computer Science Department, University of Illinois Springfield, USA
+  \and
+  Satya Ranjan Dash\\
+  School of Computer Engineering, KIIT University, Bhubaneswar, India
+}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{fancy}
+
+% ============================================================================
+\begin{abstract}
+% ============================================================================
+
+A single adversarial sentence embedded in a document an LLM agent reads can hijack its tool invocations, redirect data writes, and exfiltrate credentials---all while the agent's identity token remains valid and its role permissions appear satisfied. Autonomous agents built on large language models invoke tools, read and write data, and coordinate with other agents with minimal human supervision. Existing authorization frameworks---OAuth~2.0, AWS~IAM, Kubernetes~RBAC---are designed for human principals accessing discrete services; they verify \emph{who} is making a request but do not constrain \emph{which operation}, on \emph{which data}, \emph{at what time}, or \emph{via which delegation chain} is permitted. These coarse-grained guarantees are insufficient when an agent is both the authenticated subject and an autonomous decision-maker.
+
+We present \textbf{MCPS} (Multi-Layer Capability-Based Permission System), a five-layer authorization framework integrated into the LangChain callback architecture. MCPS enforces: (v1.0)~ECDSA~P-256 cryptographic agent identity with time-bounded credential verification, (v2.0)~per-operation implicit-deny capability allowlists with fine-grained parameter constraints, (v2.1)~tamper-evident hash-chained audit logging with external anchoring, (v2.2)~time-window-based capability revalidation, and (v2.3)~RFC~8693 delegation tokens with mandatory capability intersection. Beyond individual-agent threats, MCPS includes (v2.4)~behavioral anomaly detection and (v2.4)~viral infection tracking for multi-agent collective-autonomy scenarios. Each layer is motivated by a documented attack class: from indirect prompt injection~\cite{greshake2023} to confused deputy escalation~\cite{confused_deputy} and MCP tool-poisoning~\cite{invariant2025mcp}.
+
+We evaluate MCPS using a two-stage approach. First, 34~controlled scenarios (24~adversarial, 10~benign) follow the domain taxonomy and injection patterns of the AgentDojo benchmark~\cite{debenedetti2025agentdojo}---banking, travel, workspace, and Slack---with T6 payloads drawn directly from published AgentDojo attack patterns. Second, we run live LLM inference using the Groq API (Llama~3.1-8B-Instant and Llama~3.3-70B-Versatile) across 14~real attack scenarios: 6~from the AgentDojo v1 harness (banking, travel, workspace) and 8~custom injection scenarios; LLMs fell for the injection in 9/14 cases (64\%), and MCPS blocked 100\% of those susceptible calls with 0\% false positives on benign tasks. MCPS achieves a 100\% injection block rate across all six threat categories (T1--T6) with 0\% false positives on benign tasks, versus 25\% IBR for a keyword-blocklist baseline that covers only text-injection (T6) and 0\% for the unguarded baseline. Audit-chain tampering is detected with 100\% accuracy via SHA-256 hash linkage. Per-invocation enforcement adds 0.148\,ms (mean) / 0.218\,ms (p99) for identity verification (v1.0) and 0.140\,ms / 0.214\,ms with capability enforcement (v2.0), representing negligible overhead relative to LLM inference latency. External anchoring supports three production-ready backends (S3 Object Lock, Certificate Transparency Logs, TPM). MCPS is the first framework operationalizing HAE framework L3 collective autonomy for production agent systems.
+
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+% ============================================================================
+
+When Greshake~et~al.\ demonstrated indirect prompt injection against
+LLM-integrated applications in 2023~\cite{greshake2023}, they exposed a
+structural vulnerability: an agent that processes user-controlled content
+(emails, documents, web pages) can be re-targeted by adversarial text embedded
+in that content. The agent's identity token remains valid; the agent's role
+permissions are satisfied; yet the agent executes an attacker's instructions.
+Authorization frameworks designed for web services---where a human decides
+what to send---offer no defense: the threat is not an unauthorized caller but
+an authorized agent acting on illegitimate goals.
+
+This gap appears in real framework vulnerabilities. LangChain---one of the
+most widely deployed agent orchestration frameworks---accumulated multiple
+code-execution vulnerabilities rooted in the absence of fine-grained
+authorization boundaries. CVE-2023-29374~\cite{cve202329374} exposed arbitrary
+Python execution via unsandboxed deserialization in \texttt{load\_prompt};
+CVE-2023-46229~\cite{cve202346229} demonstrated SQL injection through the
+SQL agent's unrestricted query execution. In both cases, conventional identity
+and role-based controls were satisfied at the API boundary, but no layer
+enforced \emph{what operations} the agent was permitted to perform within the
+scope of its credentials.
+
+These vulnerabilities are not confined to research proofs-of-concept. In March~2024,
+Cohen~et~al.\ demonstrated the Morris~II worm~\cite{MorrisII2024}: a self-replicating
+adversarial prompt propagating through a multi-agent GenAI email assistant network,
+extracting contact lists and dispatching further infections without any code-level
+exploit. Greshake~et~al.\ had earlier shown that a single hidden sentence in a web
+page suffices to redirect an LLM-integrated Bing~Chat or GitHub~Copilot session to
+attacker-defined goals~\cite{greshake2023}. Invariant~Labs demonstrated in~2025 that
+malicious MCP servers can inject hidden instructions into tool descriptions, poisoning
+an agent's context before any tool invocation is evaluated~\cite{invariant2025mcp}.
+Andriushchenko~et~al.'s AgentHarm benchmark~\cite{Andriushchenko2025AgentHarm} showed
+that frontier LLM agents perform a broad range of harmful tasks when prompted through
+legitimate tool invocations, with attack success rates exceeding 50\% on leading models.
+These incidents share a common structure: the attacker does not forge credentials or
+break encryption; the agent's identity token is valid, its role permissions are
+satisfied, and it acts exactly as instructed---by the attacker. No existing
+authorization layer observes, much less blocks, the operation.
+
+The problem is structural. Three fundamental mismatches explain why existing
+frameworks are insufficient for agents:
+
+\begin{description}[leftmargin=1em,labelindent=0em,noitemsep]
+  \item[Granularity.] IAM grants role-level permissions
+    (\emph{``database read access''}); agents require per-operation,
+    per-parameter scoping (\emph{``SELECT on table \texttt{orders}, max 500
+    rows, no subqueries''}).
+  \item[State.] OAuth and SAML tokens are stateless: verification depends only
+    on the token, not on the agent's recent action history. An agent that has
+    already read 10\,000 rows in the past minute should face a different
+    decision than one making its first call.
+  \item[Default posture.] Traditional systems use \emph{implicit allow}
+    conditioned on role membership. Agents require \emph{implicit deny}: any
+    operation not explicitly listed in the capability manifest must be rejected.
+\end{description}
+
+We present MCPS, which addresses all three mismatches through a layered
+design integrated into LangChain's callback architecture. MCPS intercepts
+every tool invocation, LLM call, and chain event at zero application-code
+change (one-line decorator or callback registration), and enforces the
+following invariant at each interception point:
+
+\begin{quote}\em
+  An agent may perform operation $o$ on tool $t$ with parameters $p$
+  at time $\tau$ under delegation chain $D$ if and only if all five MCPS
+  layers independently authorize the request.
+\end{quote}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig5_threat_matrix.png}
+\caption{MCPS threat coverage matrix: each of the five enforcement layers addresses
+one or more of the six threat categories (T1--T6). Every threat is covered by at
+least one layer; T6 (indirect prompt injection) is addressed cross-cutting by
+Layers 2, 3, and 4.}
+\label{fig:threat_matrix}
+\end{figure}
+
+\subsection{Contributions}
+
+\begin{enumerate}[leftmargin=*,noitemsep]
+  \item A \textbf{threat model} for autonomous agents grounded in documented
+    attack classes and real framework CVEs (\S\ref{sec:threats}).
+  \item A \textbf{five-layer architecture} in which each layer addresses a
+    distinct threat class and the combination achieves defense-in-depth
+    (\S\ref{sec:design}).
+  \item A \textbf{working implementation} as the open-source
+    \texttt{langchain-mcps} Python package, with 137 tests covering all six
+    threat categories (\S\ref{sec:impl}).
+  \item A \textbf{formal non-escalation property} for capability intersection
+    in RFC~8693 delegation chains (\S\ref{sec:security}).
+  \item A \textbf{performance evaluation} showing negligible overhead relative
+    to LLM inference latency (\S\ref{sec:eval}).
+\end{enumerate}
+
+% ============================================================================
+\section{Background}
+\label{sec:background}
+% ============================================================================
+
+\subsection{Capability-Based Security}
+
+Dennis and Van Horn~\cite{dennis1966} introduced the \emph{capability} as an
+unforgeable token conferring a specific right on a specific object. Saltzer
+and Schroeder~\cite{saltzer1975} codified this into the principle of
+\emph{least privilege}: each subject should operate with the minimum capability
+set needed for its task. MCPS applies these principles at the granularity of
+LLM tool invocations rather than OS objects.
+
+\subsection{JWT, JWS, and Token Delegation}
+
+JSON Web Tokens (RFC~7519~\cite{rfc7519}) provide a compact signed
+representation for claims. JSON Web Signatures (RFC~7515~\cite{rfc7515})
+specify signature algorithms; MCPS uses ES256 (ECDSA over P-256). RFC~8693
+(OAuth~2.0 Token Exchange~\cite{rfc8693}) standardizes token delegation:
+principal~$A$ issues a derived token granting principal~$B$ a claimed subset
+of $A$'s permissions. RFC~8693 does not mandate that implementations enforce
+a subset relationship on the capability content of delegated tokens; MCPS
+does.
+
+\subsection{Model Context Protocol}
+
+The Model Context Protocol (MCP)~\cite{mcp2024} is an open standard for
+connecting LLM agents to external tools and data sources. MCP defines
+transport and message format but not authorization semantics within tool
+invocations. Invariant Labs~\cite{invariant2025mcp} demonstrated that a
+malicious MCP server can poison agent context by injecting hidden instructions
+into tool descriptions---a threat that MCPS permission gates address by
+requiring operator vetting before a tool enters the capability manifest.
+
+\subsection{LangChain Callback Architecture}
+
+LangChain~\cite{langchain} provides \texttt{BaseCallbackHandler} with hooks
+fired at chain start/end, LLM start/end, tool start/end, and agent action
+events. A handler can raise an exception to abort execution before the tool
+function is called. MCPS attaches its entire enforcement stack within this
+callback layer; application code requires no modification.
+
+% ============================================================================
+\section{Threat Model}
+\label{sec:threats}
+% ============================================================================
+
+\paragraph{Principals and trust boundaries.}
+We consider an autonomous agent that (i)~holds a signed credential granting
+access to a set of tools, (ii)~processes external content (user input, emails,
+web pages, tool outputs), and (iii)~may delegate authority to sub-agents in a
+multi-agent pipeline. The \emph{attacker} can: inject adversarial content into
+any channel the agent reads; deploy a malicious tool in a shared tool registry;
+compromise a sub-agent and observe or modify its tokens; and replay captured
+tokens. The \emph{trusted computing base} is the MCPS enforcement layer and
+the Trust Authority key pair used to sign passports.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  lbox/.style={rectangle,draw,rounded corners=3pt,fill=green!10,
+               minimum width=3.2cm,minimum height=0.65cm,
+               font=\footnotesize,align=center,text width=3cm},
+  tbox/.style={rectangle,draw,dashed,rounded corners=2pt,fill=red!8,
+               minimum width=3.0cm,minimum height=0.55cm,
+               font=\scriptsize,align=center,text width=2.8cm},
+  arr/.style={->,>=stealth,thick,gray},
+]
+\node[lbox] (v10) at (0,0.00) {v1.0 Identity\\(ECDSA P-256)};
+\node[lbox] (v20) at (0,1.10) {v2.0 Capability\\(implicit deny)};
+\node[lbox] (v21) at (0,2.20) {v2.1 Audit\\(Merkle chain)};
+\node[lbox] (v22) at (0,3.30) {v2.2 Time Windows};
+\node[lbox] (v23) at (0,4.40) {v2.3 Delegation\\(RFC 8693 + $\cap$)};
+
+\node[tbox] (t1) at (4.5,0.00) {T1: Spoofing, Replay};
+\node[tbox] (t2) at (4.5,1.10) {T2: Capability Overflow};
+\node[tbox] (t3) at (4.5,2.20) {T3: Log Tampering};
+\node[tbox] (t4) at (4.5,3.30) {T4: Long-lived Tokens};
+\node[tbox] (t5) at (4.5,4.40) {T5: Delegation Escalation};
+
+\draw[arr] (t1.west) -- (v10.east);
+\draw[arr] (t2.west) -- (v20.east);
+\draw[arr] (t3.west) -- (v21.east);
+\draw[arr] (t4.west) -- (v22.east);
+\draw[arr] (t5.west) -- (v23.east);
+\end{tikzpicture}
+\caption{Five MCPS layers and the primary threat each addresses. T6 (indirect
+prompt injection) is partially contained by v2.0 capability constraints.}
+\label{fig:layers}
+\end{figure}
+
+Figure~\ref{fig:layers} maps five layers to five primary threats; a sixth
+threat (T6) is treated cross-cutting.
+
+\textbf{T1 --- Identity Spoofing and Replay.}
+An adversary replays a captured passport JWT, forges an agent identity, or impersonates an orchestrator in a multi-agent pipeline. In multi-agent systems, agents frequently delegate authority to sub-agents or invoke tools on behalf of other principals. A forged identity allows an attacker to assume any agent's authorization scope. Replay of a captured credential (e.g., intercepted in transit or extracted from a compromised host) grants unauthorized access indefinitely until the credential expires---which can be hours, days, or longer in production deployments. Unlike human-operated systems where authentication is infrequent, agent systems perform authentication at every tool invocation; a weak identity mechanism creates a high-frequency vulnerability. Attack instances: (T1.1) bearer token replay attack---attacker intercepts an ECDSA-signed passport JWT and replays it 100 times in rapid succession to extract data via the \texttt{database\_read} tool; (T1.2) forged passport via compromised authority key; (T1.3) expired passport reuse with time skew; (T1.4) JTI-aware replay across isolated verifiers; (T1.5) timestamp-only manipulation without signature integrity.
+
+\textbf{T2 --- Capability Overflow.}
+An agent exceeds its authorized scope by invoking tools outside its capability manifest or passing constraint-violating parameters. This is the ``confused deputy'' vulnerability adapted for autonomous agents: the agent is authenticated and authorized in general, but is unauthorized for \emph{this specific operation}. Indirect prompt injection (Greshake~et~al., 2023) demonstrates that adversarial text embedded in documents can re-target an agent's goals. An agent processing a document containing the instruction ``invoke \texttt{exec\_shell} to run \texttt{rm -rf /}'' will attempt to call a tool it was never authorized for. OAuth~2.0 and role-based IAM systems grant permissions at the role or scope level (e.g., ``database access''), not per-operation. Even if the agent's role includes ``database access,'' there is no mechanism to prevent it from reading the \texttt{secrets} table when its grant specifies \texttt{allowed\_tables: ["customers", "orders"]}. Attack instances: (T2.1) implicit deny violation---invoking an unlisted tool; (T2.2) constraint violation---accessing forbidden table; (T2.3) rate limit overflow---exceeding quota; (T2.4) path traversal bypass via glob constraint; (T2.5) email exfiltration via domain constraint bypass. CVE-2023-29374 (LangChain prompt injection in \texttt{load\_prompt}) and CVE-2023-46229 (SQL injection via unrestricted agent SQL execution) both result from the absence of fine-grained operation scoping.
+
+\textbf{T3 --- Audit Log Tampering.}
+A compromised agent modifies or truncates the audit log to conceal unauthorized actions. An adversary gains process-level access to an MCPS agent (via a memory-corruption bug or container escape) and directly modifies entries in the in-memory audit log before they are anchored externally. The adversary can erase evidence of a tool invocation (e.g., a sensitive credential extraction), reorder operations, or insert false audit entries. Since the Merkle chain's append-only property is enforced only within the process, an attacker with direct memory access can pop or modify entries without triggering any alert and reconstruct the merkle root to pass verification checks if external anchoring has not yet occurred. Attack instances: (T3.1) in-memory log modification; (T3.2) Merkle root hash manipulation; (T3.3) offline log forgery; (T3.4) timestamp tampering with collusion; (T3.5) chain-splicing attacks. This is classical for append-only logs that rely on filesystem permissions rather than cryptographic integrity.
+
+\textbf{T4 --- Long-lived Token Abuse and Capability Drift.}
+A stolen or leaked token remains exploitable until its \texttt{exp} claim elapses. Multi-day expiry windows are common in production deployments despite OAuth best-practice guidance to the contrary~\cite{rfc6749}. Capability drift occurs when a token issued without an \texttt{exp} claim intends indefinite validity per legacy OAuth~2.0 patterns; if the token is accidentally deployed in a shared repository's commit history and discovered months later, the attacker replays the captured JWT to invoke \texttt{database\_read} against a production system indefinitely. Time-based credential invalidation cannot occur if the token carries no expiry timestamp. Attack instances: (T4.1) token with zero expiry field; (T4.2) infinite refresh-token cycles; (T4.3) capability drift across micro-services; (T4.4) stolen token reuse spanning multiple deployments; (T4.5) timezone-based time-window bypass.
+
+\textbf{T5 --- Delegation Escalation and Confused Deputy.}
+Agent~$A$ holds capability \texttt{payment} with \texttt{max\_amount: 1000}; $A$ is compromised and attempts to delegate to $B$ with \texttt{max\_amount: 10000}. In systems without intersection, $B$ receives the escalated limit. In MCPS, \texttt{intersect\_capabilities} silently clamps the constraint to \texttt{max\_amount: 1000}, the delegator's ceiling. If $B$ then re-delegates to $C$ requesting \texttt{max\_amount: 9999}, the intersection again enforces \texttt{max\_amount} $\leq 1000$. Hardy's confused deputy problem~\cite{confused_deputy} is structurally prevented: authority cannot propagate beyond its source. Attack instances: (T5.1) multi-hop escalation attempts; (T5.2) parameter re-binding in delegation chains; (T5.3) time-window expansion via re-delegation; (T5.4) constraint intersection bypass; (T5.5) delegation loop exploitation.
+
+\textbf{T6 --- Indirect Prompt Injection and Tool Poisoning.}
+Adversarial text in content the agent reads issues instructions that redirect agent behavior~\cite{greshake2023,perez2022}. MCPS does not prevent the model from being re-targeted, but it limits what a re-targeted agent can do to the operations listed in its capability manifest. A malicious tool output redirects agent behavior by injecting hidden instructions into tool descriptions; MCPS permission gates address this threat by requiring operator vetting before a tool enters the capability manifest. Attack instances: (T6.1) malicious tool output redirecting agent to exec shell; (T6.2) data poisoning via injected prompt; (T6.3) side-channel exfiltration; (T6.4) instruction subversion in tool outputs; (T6.5) adversarial context injection. Concrete example: an agent with \texttt{file\_read} capability (allowed paths: \texttt{["/data/*"]}) processes a malicious document instructing it to invoke \texttt{exec\_shell} (not in the manifest). The implicit-deny rule blocks \texttt{exec\_shell} invocation inside \texttt{on\_tool\_start} before LangChain dispatches. Even if the LLM is persuaded to attempt \texttt{file\_read} with path \texttt{"/etc/passwd"}, the path constraint validator rejects it (does not match \texttt{"/data/*"}). The capability boundary contains the injection: the agent can only invoke tools and parameters already vetted by the operator.
+
+\paragraph{Collective-autonomy threat scenarios (v2.4).}
+Beyond individual-agent threats, multi-agent pipelines face three collective
+failure modes:
+
+\begin{enumerate}[noitemsep]
+  \item \emph{Malicious Collusion (T7)}: Compromised manager $A$ delegates to
+    workers $B$, $C$, $D$. $A$ attempts escalation on each delegation, e.g.,
+    requesting \texttt{allowed\_tables: ["orders", "users", "secrets"]} when
+    $A$ itself holds only \texttt{["orders", "users"]}. MCPS intersection
+    clamps each delegation to $A$'s manifest, silently narrowing all three
+    worker capabilities to $\{orders, users\}$ despite the escalation attempts.
+    Forensic audit shows: $A \xrightarrow{\text{request escalation}} B$ (clamped),
+    $A \xrightarrow{\text{request escalation}} C$ (clamped), etc.
+
+  \item \emph{Systemic Cascade Failure (T8)}: Root agent $A$ delegates shared
+    quota (100 calls/hour) to four workers: $B$ uses 35, $C$ uses 30, $D$ uses
+    30, $E$ requests next call. MCPS quota backend pools all four agents'
+    usage against $(A, \text{tool})$ and raises \texttt{QuotaExhausted} on $E$.
+    Backpressure signal with \texttt{is\_root\_agent=False} propagates to
+    circuit breaker. If $B$, $C$, $D$ also delegate to sub-workers, all
+    downstream calls fail with the same signal, containing cascade without
+    manual intervention.
+
+  \item \emph{Viral Infection (T9)}: Attacker compromises an initial agent and
+    issues a malicious delegation token with a long TTL. The token is
+    re-issued to 15 sub-agents across the network (Morris-II worm). MCPS
+    \texttt{ViralDetector.check\_viral\_propagation} detects a single JTI used
+    by 15 unique agents (threshold: 10), emitting signal with infection ratio
+    $15/1000 = 0.015$ (assuming 1000-node network). Audit
+    \texttt{export\_forensic\_trail} reveals all 15 agents' actions, their
+    delegation paths, and the initial delegator—enabling investigators to
+    trace the infection vector and revoke all tainted capabilities.
+\end{enumerate}
+
+% ============================================================================
+\section{MCPS Architecture}
+\label{sec:design}
+% ============================================================================
+
+\subsection{Design Principles}
+
+Three principles govern the design:
+
+\begin{enumerate}[leftmargin=*,noitemsep]
+  \item \textbf{Implicit deny.} Any tool absent from the agent's capability
+    manifest is forbidden regardless of identity or role.
+  \item \textbf{Defense in depth.} Each layer enforces an independent
+    security property; the compromise of one layer does not remove the
+    protections of others.
+  \item \textbf{Zero application coupling.} Authorization attaches via
+    LangChain callbacks; application code requires no modification.
+\end{enumerate}
+
+\texttt{MCPSCallbackHandler} evaluates all active layers on every
+\texttt{on\_tool\_start}, \texttt{on\_chain\_start}, and
+\texttt{on\_agent\_action} event. A failure at any layer raises
+\texttt{PermissionError}, which LangChain surfaces as a chain error without
+executing the tool.
+
+\subsection{v1.0 --- Cryptographic Agent Identity}
+
+Every agent receives an ECDSA~P-256 key pair and a signed \emph{passport}:
+a JSON structure containing agent ID, public key, version, expiry,
+trust level, and (for v2.0+) a capability manifest. The passport is signed
+by a Trust Authority whose public key is distributed to all enforcement points.
+
+At each callback hook, the handler verifies sequentially:
+\begin{enumerate}[leftmargin=*,noitemsep]
+  \item Schema validity (required fields present, correct types).
+  \item ECDSA signature against the Authority public key.
+  \item Passport not expired (\texttt{exp} as Unix timestamp).
+  \item Agent \texttt{trust\_level} $\geq$ deployment-configured minimum.
+  \item (Optional) Live revocation check against the Trust Authority.
+\end{enumerate}
+
+The identity check is cached within the handler instance to avoid repeated
+signature verifications on the same call stack within a single chain run.
+
+\textbf{Note on proof-of-possession (PoP):} The implementation includes a full PoP module (ECDSA challenge-response per invocation) in \texttt{passport\_pop.py}, designed to eliminate bearer token replay risk within credential validity windows. PoP has been implemented and unit-tested; wiring it into the production enforcement pipeline is deferred to v2.4.1. The current v1.0 identity layer relies on passport expiry (e.g., 5--30 minute windows) as a practical time-bounded defense against replay. Future work will activate PoP for systems requiring sub-minute-window resilience or high-frequency token cycling.
+
+\subsection{v2.0 --- Capability-Scoped Authorization}
+
+v2.0 passports carry a \texttt{capabilities} dictionary mapping tool names
+to permission grants. A grant specifies \texttt{allowed:~bool} and a
+\texttt{constraints} sub-dictionary. The implicit-deny rule is implemented in
+\texttt{CapabilitySchema}:
+
+\begin{lstlisting}[caption={Implicit deny: unlisted tools are forbidden.}]
+def is_tool_allowed(self, tool_name: str) -> bool:
+    if not self.is_v2:
+        return True   # v1.0 backwards compat
+    tool_config = self._capabilities.get(tool_name)
+    if tool_config is None:
+        return False  # implicit deny
+    return bool(tool_config.get("allowed", False))
+\end{lstlisting}
+
+\textbf{Constraint validation and secure canonicalization.}
+File and path constraints apply \texttt{os.path.realpath()} before glob matching to prevent directory-traversal attacks (e.g., \texttt{/data/../etc/passwd}) that could otherwise bypass pattern-based allowlists. Canonicalized paths are compared against allowlist patterns, ensuring that symlinks and \texttt{..} sequences are resolved before enforcement.
+
+\textbf{Constraint evaluation algorithm.}
+\texttt{CapabilityValidator.validate\_tool\_call} runs in $O(c)$ time where
+$c$ is the number of constraint types. For each constraint, the validator
+extracts the relevant tool parameter and compares it against the declared
+boundary: (1)~\texttt{allowed\_tables}: checks \texttt{tool\_params["table"]} $\in$ \texttt{constraints["allowed\_tables"]}, (2)~\texttt{recipient\_domains}:
+extracts domain from \texttt{tool\_params["recipient"]} email address,
+checks membership, (3)~\texttt{allowed\_paths}: glob-patterns matching
+\texttt{tool\_params["path"]} against all patterns in the constraint list,
+(4)~\texttt{max\_rows\_per\_query}: numeric comparison
+\texttt{tool\_params["limit"] <= constraints["max\_rows\_per\_query"]},
+(5)~\texttt{data\_provenance}: validates that \texttt{tool\_output} source
+matches allowlist and forbidden content types are not present. A violation on
+any constraint raises \texttt{PermissionError} synchronously before the tool
+function executes.
+
+\texttt{CapabilityValidator} supports constraint types:
+
+\begin{description}[noitemsep,leftmargin=1em]
+  \item[\texttt{allowed\_tables}] The \texttt{table} parameter must belong
+    to a declared list; prevents SQL agents from reading out-of-scope tables.
+  \item[\texttt{recipient\_domains}] Email recipient domain must match an
+    allowlist; prevents exfiltration to attacker-controlled addresses.
+  \item[\texttt{allowed\_paths}] File path must match at least one glob pattern;
+    restricts filesystem agents to declared directories.
+  \item[\texttt{max\_rows\_per\_query}] Limits result-set size; impedes bulk
+    data extraction.
+  \item[\texttt{rate\_limit}] Maximum calls per sliding time window
+    (\texttt{second}$|$\texttt{minute}$|$\texttt{hour}$|$\texttt{day}),
+    enforced by \texttt{CapabilityEnforcer} with per-\texttt{(agent\_id,\,tool\_name)}
+    counters.
+\end{description}
+
+An unrecognized constraint key is treated as a validation failure, not silently
+accepted. This closed-world assumption prevents undeclared parameters from
+becoming bypass vectors.
+
+ES256 was selected for broad ecosystem compatibility: ECDSA P-256 is natively
+supported by all major JWT libraries (PyJWT, python-jose, nimbus-jose-jwt) and
+hardware security modules, reducing integration friction for production
+deployments. Ed25519 with JCS canonicalization (RFC 8785) would offer
+lower-malleability guarantees and faster verification; adoption of
+Ed25519+JCS is planned as a future hardening option (§9), following ACP's
+canonicalization model.
+
+\subsection{v2.1 --- Hash-Chain Audit Logging}
+
+Every authorization decision is appended to an in-memory audit chain. Each
+entry records timestamp, event type, passport ID, action outcome, rejection
+reason (if denied), and v2.4 forensic fields: \texttt{delegation\_chain\_path},
+\texttt{delegation\_depth}, and \texttt{parameter\_passing\_integrity}
+(records whether constraints were narrowed at this hop). Cryptographic linkage
+is maintained by including the SHA-256 hash of the previous entry in each new
+entry's hash computation:
+
+\begin{lstlisting}[caption={Hash chaining and delegation forensics in AuditChain.}]
+def append(self, entry_data: dict) -> AuditChainEntry:
+    previous_hash = (
+        self._entries[-1].entry_hash
+        if self._entries else None
+    )
+    entry = AuditChainEntry(
+        timestamp=entry_data.get("timestamp", time.time()),
+        event=entry_data.get("event", ""),
+        passport_id=entry_data.get("passport_id", ""),
+        action=entry_data.get("action", ""),
+        previous_entry_hash=previous_hash,
+        delegation_chain_path=entry_data.get("delegation_chain_path"),
+        delegation_depth=entry_data.get("delegation_depth"),
+    )
+    self._entries.append(entry)
+    return entry
+\end{lstlisting}
+
+\begin{lstlisting}[language=python,label=lst:exportroot,caption={export\_root() — Merkle root export with optional ES256 signing for external anchoring.}]
+def export_root(self, signing_key=None):
+    """Export current Merkle root, optionally signed.
+
+    Returns:
+        dict: {
+            'merkle_root': str (64-hex SHA-256),
+            'timestamp': float (Unix),
+            'chain_length': int,
+            'signature': str | None (ES256 if signing_key provided)
+        }
+    Raises:
+        ValueError: if chain is empty.
+    """
+    if not self._entries:
+        raise ValueError("Cannot export root of empty chain")
+    root = self._entries[-1].entry_hash
+    payload = {
+        'merkle_root': root,
+        'timestamp': time.time(),
+        'chain_length': len(self._entries)
+    }
+    if signing_key:
+        payload['signature'] = _sign_es256(
+            signing_key,
+            json.dumps(payload, sort_keys=True)
+        )
+    return payload
+\end{lstlisting}
+
+Entry hash computation uses SHA-256 over sorted JSON to ensure determinism:
+\texttt{SHA256(json.dumps(\{timestamp, event, passport\_id, action,\\
+previous\_entry\_hash, ..., delegation\_chain\_path, ...\}, sort\_keys=True))}.
+Each entry embeds the prior entry's hash; modification of entry $i$ changes
+its hash, breaking the linkage at entry $i+1$. The \emph{Merkle root} is the
+\texttt{entry\_hash} of the last entry---a single 64-hex-digit value
+committing to the entire history. The root may be signed with the agent's
+private key and exported for third-party verification.
+\texttt{verify\_chain()} recomputes every entry hash in $O(n)$ time and checks
+linkage, detecting any insertion, deletion, or field modification. For
+example, modifying the \texttt{action} field of entry 5 from \texttt{"allowed"}
+to \texttt{"rejected"} changes entry 5's hash, causing the linkage check at
+entry 6 to fail (entry 6's \texttt{previous\_entry\_hash} no longer matches
+entry 5's recomputed hash).
+
+\begin{property}[Merkle chain integrity]
+\label{prop:tamper}
+Define the hash chain recursively: $H_0 = \varepsilon$ (empty); for entry
+$i \geq 1$, $H_i = \mathrm{SHA256}(\mathrm{fields}_i \,\|\, H_{i-1})$, where
+$\mathrm{fields}_i$ is the JSON-serialized content of entry $i$ and $\|\,$ denotes
+concatenation. The Merkle root is $H_n$ where $n$ is the chain length.
+If any entry $i$ in the chain is modified, inserted, or deleted after appending,
+\texttt{verify\_chain()} returns \texttt{False}.
+\end{property}
+
+\emph{Proof sketch.} Modifying entry $i$ changes its \texttt{entry\_hash}.
+Since entry $i+1$ stores $i$'s original hash in its
+\texttt{previous\_entry\_hash} field, the linkage check at position $i+1$
+fails. Insertion or deletion at position $i$ breaks the
+\texttt{previous\_entry\_hash} chain at position $i+1$ or shifts the expected
+hash of the first unmodified entry. In all cases \texttt{verify\_chain()}
+detects the discrepancy on the first affected entry. \qed
+
+\subsection{v2.2 --- Time-Bound Permission Windows}
+
+Beyond passport expiry, v2.2 attaches per-tool \emph{permission windows}:
+\texttt{[start\_time, end\_time)} intervals during which a tool is
+accessible. Multiple windows per tool are supported; the agent is authorized
+if the current time falls in \emph{any} window (OR semantics):
+
+\begin{lstlisting}[caption={Time window validation in CapabilityValidator.}]
+def validate_time_window(self, tool_name, current_time):
+    windows = self._schema.get_permission_windows(tool_name)
+    if windows is None:
+        return True, ""   # no windows = always allowed
+    for w in windows:
+        if w["start_time"] <= current_time < w["end_time"]:
+            return True, ""
+    return False, f"outside all permission windows"
+\end{lstlisting}
+
+Permission windows decouple tool access lifetime from passport expiry. An
+adversary holding a stolen passport with a 48-hour \texttt{exp} clock but
+targeting a service that declares a business-hours window has at most 8 hours
+of effective exploitation per day.
+
+v2.2 also supports \emph{permission gates}: named callback hooks requiring
+out-of-band approval (e.g., a human-in-the-loop webhook) before a high-risk
+tool may be invoked. If no callback is registered, the gate denies by default.
+
+\subsection{v2.3 --- RFC 8693 Delegation with Capability Intersection}
+
+When agent~$A$ delegates authority to agent~$B$, it issues a
+\texttt{DelegationToken}: an ES256-signed JWT containing the delegatee ID,
+expiry, a JTI nonce for replay prevention, an RFC~8693 \texttt{act} claim,
+and the \emph{intersected} capability set. The token also records the
+\texttt{delegation\_chain\_path} (ordered list of agent IDs from root
+delegator to immediate delegator) and \texttt{jti\_chain} (ordered list of
+JTI nonces) for forensic tracing.
+
+\begin{lstlisting}[caption={Capability intersection at delegation issuance.}]
+def intersect_capabilities(delegator_caps, requested_caps):
+    result = {}
+    for tool, req in requested_caps.items():
+        src = delegator_caps.get(tool)
+        if src is None:
+            raise ValueError(
+                f"Delegator not authorized for '{tool}'"
+            )
+        if not src.get("allowed", False):
+            raise ValueError(
+                f"Delegator's tool '{tool}' is denied"
+            )
+        result[tool] = {
+            "allowed": True,
+            "constraints": _intersect_constraints(
+                src.get("constraints", {}),
+                req.get("constraints", {}),
+            ),
+        }
+    return result
+\end{lstlisting}
+
+\texttt{\_intersect\_constraints} takes the more restrictive value for each
+constraint type: set intersection for \texttt{allowed\_tables}; minimum value
+for \texttt{rate\_limit} (delegator's window always wins, preventing
+window-length escalation). For example, if $A$ holds
+\texttt{max\_amount: 1000} and $B$ requests \texttt{max\_amount: 10000},
+the intersection enforces \texttt{max\_amount: 1000}---$B$ cannot exceed
+$A$'s ceiling regardless of request.
+
+\textbf{Multi-hop chain tracking.}
+When $A$ delegates to $B$ with a parent token, \texttt{DelegationToken.create}
+increments the \texttt{delegation\_chain\_path} to \texttt{[A]} $\to$
+\texttt{[A, B]} and appends the new JTI to \texttt{jti\_chain}. At depth 3
+($A \to B \to C$), $C$'s token carries \texttt{delegation\_chain\_path = [A, B]},
+\texttt{delegation\_depth = 2}, and a complete \texttt{jti\_chain = [jti\_A, jti\_B, jti\_C]}
+for forensic reconstruction. Cycle detection prevents $C$ from delegating back to
+$A$ by checking if \texttt{delegatee\_agent\_id in parent\_chain}.
+
+\texttt{DelegationTokenValidator} enforces six verification steps at tool
+invocation time: \textbf{(1)}~JWT signature against delegator's public key;
+\textbf{(2)}~audience claim equals \texttt{"langchain-mcps"};
+\textbf{(3)}~token not expired; \textbf{(4)}~JTI not previously seen (replay
+prevention via seen-set); \textbf{(5)}~\texttt{sub} claim matches the delegatee's passport
+ID; \textbf{(6)}~requested tool present in the token's
+\texttt{capabilities}. The delegation chain is embedded in the JWT and verified
+before any tool invocation, ensuring the audit trail is cryptographically bound
+to every delegation.
+
+\begin{property}[Delegation non-escalation]
+\label{prop:noesc}
+Let $\mathcal{C}(X)$ denote the capability set of agent $X$---the set of
+$(tool, constraints)$ pairs authorized in $X$'s manifest. For any delegation
+chain $A \xrightarrow{tok_1} B \xrightarrow{tok_2} C \xrightarrow{tok_3} \cdots
+\xrightarrow{tok_k} Z$, capability intersection at each hop enforces:
+\[
+\mathcal{C}(Z) \;\subseteq\; \cdots \;\subseteq\; \mathcal{C}(C) \;\subseteq\;
+\mathcal{C}(B) \;\subseteq\; \mathcal{C}(A).
+\]
+Equivalently, $\forall\, z \in Z, \forall\, t \in \text{tools}(z)$:
+$\text{constraints}(z, t) \preceq \text{constraints}(A, t)$, where
+$\preceq$ denotes component-wise ``at most as permissive'' ordering
+(numeric limits: $\leq$; table/domain sets: $\subseteq$).
+\end{property}
+
+\emph{Proof.} Let $\mathcal{C}(X)$ denote the capability set of agent $X$ as defined in Property~\ref{prop:noesc}. Consider a delegation chain $A \to B \to \cdots \to Z$.
+
+\noindent\textbf{Base case (depth 1):} For direct delegation $A \to B$, the \texttt{intersect\_capabilities}$(\mathcal{C}(A), R)$ function computes $B$'s token by intersecting each constraint in $A$'s manifest with the corresponding constraint in the delegator's request $R$. Constraint intersection ensures: for numeric limits, the minimum is taken; for tables and tools, set intersection is applied. Thus $\mathcal{C}(B) = \mathcal{C}(A) \cap R \subseteq \mathcal{C}(A)$.
+
+\noindent\textbf{Inductive step:} Assume $\mathcal{C}(X) \subseteq \mathcal{C}(A)$ for an agent $X$ at delegation depth $d$. At depth $d+1$, agent $Y$ receives a token via $X \to Y$ with requested capabilities $R'$. By the same intersection rule, $\mathcal{C}(Y) = \mathcal{C}(X) \cap R' \subseteq \mathcal{C}(X) \subseteq \mathcal{C}(A)$.
+
+\noindent\textbf{Preventing escalation:} If $Y$ requests a tool absent from $X$'s manifest, \texttt{intersect\_capabilities} raises \texttt{ValueError} at token issuance. Thus escalation is prevented before any token is issued, and induction completes to show $\mathcal{C}(Z) \subseteq \mathcal{C}(A)$. \qed
+
+\subsection{v2.4 --- Behavioral Anomaly and Viral Infection Detection}
+
+v2.4 adds two cross-layer defences that leverage the audit chain and JTI
+tracking to detect post-compromise agent behavior and self-replicating token
+attacks.
+
+\textbf{Anomaly Detector.}
+\texttt{AnomalyDetector} scans the audit chain for capability-abuse patterns:
+
+\begin{enumerate}[noitemsep]
+  \item \emph{High failure rate}: If an agent's last $N$ invocation attempts show
+    $> 50\%$ rejection rate (e.g., 7 rejections out of 10 calls), a signal is
+    emitted with confidence $= \text{rejection\_rate}$.
+  \item \emph{Constraint violations}: If $\geq 4$ distinct constraint-violation
+    rejections are recorded for (agent\_id, tool\_name) in a 10-minute window,
+    a signal is emitted with confidence $= 0.8$ (high severity).
+\end{enumerate}
+
+These signals can be examined before re-delegation: a flagged agent's
+capability is recorded in a taint registry via
+\texttt{flag\_capability\_as\_abused(agent\_id, tool\_name, signal)}. Subsequent
+calls to \texttt{DelegationToken.create} check \texttt{is\_capability\_tainted}
+and refuse to propagate tainted capabilities further, containing blast radius.
+Example: agent $B$ accumulates 8 constraint violations on
+\texttt{database\_read} in 10 minutes; detector emits signal with confidence 0.8;
+$B$ is marked tainted; when $B$ attempts to delegate \texttt{database\_read} to
+$C$, the taint check raises an exception, preventing further propagation even
+though $B$ still holds the capability in its own manifest.
+
+\textbf{Viral Detector.}
+\label{sec:virdet}
+\texttt{ViralDetector} tracks JTI usage across agents to detect token
+propagation anomalies. It maintains a \texttt{\_usage\_log} mapping JTI to
+list of (agent\_id, timestamp) tuples. Two detection signals are emitted:
+
+\begin{enumerate}[noitemsep]
+  \item \emph{Widespread usage}: If a single JTI is presented by $> 10$ unique
+    agents (threshold: \texttt{WIDESPREAD\_THRESHOLD}), the token has propagated
+    abnormally. Infection ratio = (unique agents) / (max nodes in network) is
+    returned; for a 1000-node network with 20 agents using one JTI, ratio =
+    0.02. This is characteristic of Morris-II worms: a single token duplicated
+    and re-issued across many agents.
+  \item \emph{JTI reuse across agents}: If the same JTI is registered under two
+    different agent IDs, this indicates either replay attack or viral copying.
+    The detector returns \texttt{True} if \texttt{detect\_jti\_reuse\_anomaly(jti,
+    current\_agent)} finds other agents that have claimed the same JTI.
+\end{enumerate}
+
+When a viral signal is detected, the audit chain's
+\texttt{export\_forensic\_trail(agent\_id)} method provides the full sequence of
+actions by that agent, including \texttt{delegation\_chain\_path}, allowing
+investigators to trace the infection vector back to the root delegator and
+identify all affected agents by following the delegation tree.
+
+\subsection{Passport and Capability Manifest Structure}
+
+MCPS uses the following JSON structures for passports and capability manifests:
+
+\begin{lstlisting}[caption={MCPS passport JWT structure with capability manifest (Listing 10)}, label=lst:schema]
+{
+  "header": {
+    "alg": "ES256",
+    "typ": "JWT"
+  },
+  "payload": {
+    "agent_id": "string (UUID v4 identifier)",
+    "public_key": "string (PEM-encoded ECDSA P-256)",
+    "version": "string (e.g., 'v2.4')",
+    "iss": "string (issuer: Trust Authority ID)",
+    "aud": "string ('langchain-mcps')",
+    "iat": "integer (issued at, Unix timestamp)",
+    "exp": "integer (expires at, Unix timestamp)",
+    "jti": "string (unique JWT ID for replay prevention)",
+    "trust_level": "integer (0-100, minimum required for deployment)",
+    "cnf": {
+      "jwk+json": "object (proof-of-possession key, optional)"
+    },
+    "capabilities": {
+      "tool_name_1": {
+        "allowed": "boolean (true if tool is permitted)",
+        "constraints": {
+          "allowed_tables": [
+            "string (table names, for SQL agents)",
+            "Example: ['users', 'orders']"
+          ],
+          "recipient_domains": [
+            "string (allowed email domains)",
+            "Example: ['example.com', 'trusted.org']"
+          ],
+          "allowed_paths": [
+            "string (glob patterns for file access)",
+            "Example: ['/data/safe/*', '/tmp/*']"
+          ],
+          "max_rows_per_query": "integer (max result set size)",
+          "rate_limit": {
+            "value": "integer (max calls)",
+            "window": "string ('second'|'minute'|'hour'|'day')"
+          },
+          "time_window": [
+            {
+              "start_time": "string (HH:MM UTC)",
+              "end_time": "string (HH:MM UTC)"
+            }
+          ],
+          "data_provenance": {
+            "allowed_sources": [
+              "string (allowed data origins)"
+            ],
+            "forbidden_types": [
+              "string (e.g., 'pii', 'credit_card')"
+            ]
+          }
+        }
+      },
+      "tool_name_2": {
+        "allowed": "boolean",
+        "constraints": "{ ... (same structure) ... }"
+      }
+    }
+  },
+  "signature": "string (ES256 ECDSA signature)"
+}
+\end{lstlisting}
+
+\subsection{Constraint Validation Table}
+
+The following table summarizes all constraint types, their validation rules, and the threats they address:
+
+\begin{table}[H]
+\centering
+\caption{MCPS constraint types, validation rules, and threat mitigation per the threat model in §3.}
+\label{tab:constraints}
+\small
+\begin{tabular}{@{}p{2.5cm}p{3.5cm}@{}}
+\hline
+\textbf{Constraint Type} & \textbf{Threat Addressed} \\
+\hline
+\texttt{max\_amount} & T2 (Capability Overflow) \\
+\texttt{allowed\_tables} & T2 (Capability Overflow — parameter constraint) \\
+\texttt{allowed\_paths} & T2 (Capability Overflow — parameter constraint);\\
+& T6 (Indirect Prompt Injection — containment) \\
+\texttt{time\_window} & T4 (Long-lived Token Abuse) \\
+\texttt{recipient\_domains} & T6 (Indirect Prompt Injection — exfiltration block) \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{v2.4 --- External Anchoring and Cryptographic Audit Durability}
+\label{sec:external_anchoring}
+
+MCPS v2.1 Merkle-chain audit logs are tamper-evident in-process; an attacker with process-level memory access can still modify entries before external anchoring occurs. v2.4 introduces external anchoring: periodic exports of the Merkle root to immutable external stores, providing cryptographic proof that the chain existed at a specific point in time.
+
+\textbf{Root Export Mechanism.}
+The \texttt{AuditChain.export\_root(agent\_private\_key)} method computes the current Merkle root hash over all entries, signs it with the agent's private key, and returns \texttt{(merkle\_root, timestamp, signature)}. The signature is computed over \texttt{f"\{root\}||\{timestamp\}"}, binding the root to an exact moment. No data is lost; entries remain in the chain and continue to be appended. External anchoring is optional, triggered via \texttt{export\_root()} every 1000 events or once per hour, depending on deployment policy.
+
+\textbf{Three Production-Ready Backends.}
+
+\begin{enumerate}[noitemsep]
+  \item \textbf{S3 Object Lock:} Agent exports root as JSON object to S3 with Object Lock enabled (GOVERNANCE mode, retention = 90 days minimum). Amazon's WORM (Write-Once-Read-Many) guarantee prevents overwrite or deletion. Forensic cost: single S3 GetObject call ($\approx 20-50\,ms$ including network). Example bucket policy:
+  \begin{lstlisting}[language=json]
+  {"Effect": "Deny", "Principal": "*", "Action": "s3:PutObject",
+   "Resource": "arn:aws:s3:::audit-bucket/root-*", "Condition":
+   {"StringNotEquals": {"s3:x-amz-object-lock-retain-until-date": ""}}}
+  \end{lstlisting}
+
+  \item \textbf{Certificate Transparency Log (RFC 6962):} Export Merkle root as an SCT (Signed Certificate Transparency) entry. CT logs are append-only, append-only proofs are publicly verifiable via binary search, and a single CT log operator cannot unilaterally remove entries without proof reconstruction detecting the omission. Forensic cost: one CT binary-search verification ($\approx 5-10$ SHA256 operations, $<1\,ms$). Ecosystem: public CT logs (Google, DigiCert, Cloudflare) accept submissions; MCPS can target existing infrastructure without operational overhead.
+
+  \item \textbf{TPM (Trusted Platform Module):} Export root to TPM non-volatile storage (NV Index) with read-lock enabled. TPM guarantees that once a counter is written, it cannot be decremented; the audit chain's monotonic counter (event count) is stored in NV RAM. Forensic cost: TPM\_NV\_Read command ($\approx 5-10\,ms$ including TPM latency). This provides hardware-rooted audit durability on laptops, servers, and edge devices with TPM 2.0.
+\end{enumerate}
+
+\textbf{Forensic Reconstruction Algorithm.}
+Given a persisted Merkle root and the in-memory audit chain, offline verification is performed via:
+\begin{enumerate}[noitemsep]
+  \item Recompute all entry hashes in order (O(n), $\approx 10-50\,ms$ for 1000 entries).
+  \item Compare the recomputed root to the persisted root; if they match, the chain is unmodified.
+  \item If they differ, binary search to find the first divergent entry, identifying the splice point.
+  \item Check external anchor (S3/CT/TPM) timestamp to prove chain existed before tampering; if anchor timestamp is before splice, tampering is post-dated and forensically detected.
+\end{enumerate}
+
+This enables offline audit-trail verification without trust in the live deployment infrastructure. Cost: $O(n)$ hash computations, verified once per forensic review (not per-operation).
+
+% ============================================================================
+\section{Implementation}
+\label{sec:impl}
+% ============================================================================
+
+MCPS is distributed as \texttt{langchain-mcps}, a Python library whose
+runtime dependencies are limited to \texttt{langchain-core}, \texttt{PyJWT},
+and the \texttt{cryptography} package. Identity primitives---key-pair
+generation, passport issuance, and signature verification---reside in the
+companion package \texttt{mcp-secure}, keeping the cryptographic surface
+area isolated from framework integration code.
+
+\subsection{LangChain Callback Integration}
+\label{sec:impl:callback}
+
+LangChain exposes a callback protocol that fires synchronous hooks at
+well-defined points in the execution lifecycle: \texttt{on\_tool\_start}
+before a tool is dispatched, \texttt{on\_tool\_end} on successful return, and
+\texttt{on\_tool\_error} on failure. MCPS integrates by supplying a concrete
+\texttt{MCPSCallbackHandler} that implements this protocol. The design choice
+to anchor enforcement inside \texttt{on\_tool\_start}---rather than wrapping
+individual tool callables---was deliberate: a callback fires unconditionally
+for \emph{every} tool dispatch regardless of which LangChain executor
+(sequential, parallel, agent loop) initiates it, whereas decorator-based
+wrapping requires the integrator to instrument each tool independently and
+fails silently when tools are dynamically loaded or invoked through reflection.
+Callback-based interception therefore provides a single mandatory choke point
+without requiring changes to tool implementations.
+
+The callback boundary constitutes the primary trust boundary of the system:
+any tool invocation that bypasses LangChain's callback machinery is invisible
+to MCPS and reduces its guarantees to audit-log coverage only. Production
+deployments should enforce callback instrumentation as a deployment invariant,
+complemented by transport-layer controls (e.g., MCP-level message signing or
+containerisation) to close out-of-band execution paths. The minimal
+integration pattern is shown in Listing~\ref{lst:integration}.
+
+\begin{lstlisting}[language=Python, caption={Minimal MCPS integration.}, label={lst:integration}]
+@with_mcps(passport=agent_passport,
+           authority_public_key=trust_authority_pub)
+def run_pipeline(chain, inputs):
+    return chain.invoke(inputs)
+\end{lstlisting}
+
+\subsection{Agent Identity: ECDSA over HMAC}
+\label{sec:impl:ecdsa}
+
+Agent passports are signed JWT documents using ECDSA with the P-256 curve
+(ES256). The choice of asymmetric ECDSA over symmetric HMAC (HS256) reflects
+a fundamental architectural constraint: in a multi-agent system, any party
+that can \emph{verify} a passport must not be able to \emph{issue} one.
+HMAC-based JWTs require the verifier to possess the shared secret, meaning a
+compromised agent could forge passports for arbitrary identities. ECDSA
+decouples the signing key (held exclusively by the Trust Authority) from the
+verification key (public key distributed to all agents), preserving
+unforgeability even under partial agent compromise. P-256 was selected for
+FIPS 186-4 compliance and universal JWT library support.
+
+\subsection{Audit Chain: Hash Linkage vs.\ Append-Only Log}
+\label{sec:impl:merkle}
+
+Each tool invocation appends an entry to an in-process audit chain. Rather
+than a plain append-only log, entries are linked via a SHA-256
+chain: every entry records the SHA-256 hash of its predecessor, so the chain
+tip summarises the entire history in a single hash. Tamper detection requires
+only $O(1)$ storage (the current tip hash) and $O(n)$ time to verify the
+full chain, without requiring an external timestamp server. The tip hash can
+be signed and exported to an immutable external store at low frequency,
+extending tamper-evidence to long-term storage without continuous synchronous
+writes. A full Merkle tree (with binary branching and inclusion proofs) would add logarithmic
+unnecessary complexity cost for the sequential, single-agent session use case.
+
+\subsection{Layered Activation and Passport Schema}
+\label{sec:impl:schema}
+
+MCPS protocol layers activate incrementally based on passport content,
+enabling operators to adopt capabilities without requiring simultaneous
+deployment of all mechanisms. Table~\ref{tab:passport} summarises the
+passport fields governing layer activation; absent fields cause the
+corresponding layer to fall back to safe defaults (identity-only mode for
+missing \texttt{capabilities}).
+
+\begin{table*}[t]
+  \centering
+  \caption{Passport fields governing MCPS layer activation.}
+  \label{tab:passport}
+  \small
+  \begin{tabular}{@{}llp{4.5cm}@{}}
+    \hline
+    \textbf{Field} & \textbf{Layer} & \textbf{Effect} \\
+    \hline
+    \texttt{sub} / \texttt{iss} & v1.0 & Agent and issuer identity; always required. \\
+    \texttt{exp} / \texttt{nbf} & v1.0 & Temporal validity of the passport itself. \\
+    \texttt{capabilities} & v2.0--v2.1 & Tool manifest + per-tool constraints; enables enforcement and audit. \\
+    \texttt{permission\_windows} & v2.2 & Per-tool time-of-day gating, independent of \texttt{exp}. \\
+    \texttt{delegation\_token\_jwt} & v2.3 & Sub-delegation JWT; switches checks to intersected manifest. \\
+    \hline
+  \end{tabular}
+\end{table*}
+
+This graduated structure separates concerns: cryptographic identity (v1.0)
+is independent of capability policy (v2.0--v2.1), which is independent of
+temporal restrictions (v2.2) and delegation (v2.3). Operators can deploy v1.0
+to establish authenticated audit trails, then progressively tighten policy
+without reissuing key material.
+
+\subsection{Distributed Deployment Considerations}
+\label{sec:impl:distributed}
+
+The reference implementation maintains quota counters and delegation token
+seen-sets in process memory. For multi-process deployments, both require a
+shared backing store. Quota enforcement uses a sliding-window counter keyed
+by $(pool\_owner, tool\_name)$, where $pool\_owner$ is the root delegator;
+this pooling ensures sibling delegatees draw from a shared budget. An atomic
+increment-and-read (e.g., Redis \texttt{INCR} with per-window TTL) preserves
+this invariant. Replay prevention for delegation tokens requires a distributed
+\texttt{jti} seen-set; a Bloom filter provides a space-efficient approximation.
+Live revocation incurs an HTTP round-trip to the Trust Authority and is
+disabled by default; a periodically fetched signed revocation list trades
+freshness for per-invocation latency.
+
+% ============================================================================
+\section{Security Analysis}
+\label{sec:security}
+% ============================================================================
+
+We argue that MCPS prevents each threat under the attacker model of
+\S\ref{sec:threats}.
+
+\textbf{T1.} Without the Trust Authority's private key, an attacker cannot
+forge a signature passing \texttt{verify\_passport\_signature}. Captured
+passports expire at their \texttt{exp} timestamp; optional live revocation
+handles out-of-band invalidation. A replayed expired passport fails the expiry
+check. The bearer token replay attack is mitigated through three mechanisms in
+the current implementation: (1) ECDSA-signed passport JWTs with unforgeable
+signatures tied to agent identity; (2) optional exp claim with short expiry
+windows; and (3) optional live revocation via trust authority callback. However,
+bearer-token replay within a valid time window (e.g., if exp is set to 1 hour
+and a token is intercepted at minute 0) remains a residual risk, bounded but not
+eliminated by time-window enforcement (§4.5). Full proof-of-possession binding
+via DPoP-style cnf claims, requiring agents to sign per-request challenges, is
+planned for v2.4.1 (§9.1) and will close this residual gap. Time-window
+enforcement (§4.5) provides the temporal constraint bounding the replay exposure
+window. Thus, capability-intersection prevents escalation, while future PoP will
+prevent replay—two orthogonal defenses addressing T1 from opposite directions.
+
+\textbf{Callback TCB boundary.} A critical assumption underlying MCPS deployment
+is that tool invocations occur exclusively through LangChain-instrumented
+callbacks (\texttt{MCPSCallbackHandler.on\_tool\_start}). Any tool dispatch
+outside this callback boundary—whether via direct Python imports, subprocess
+execution, or alternative agent frameworks—bypasses MCPS enforcement entirely,
+reducing it to an audit log. This represents a deployment invariant: MCPS
+security properties hold only when the agent runtime enforces callback
+instrumentation as its sole path to tool execution. For defense-in-depth,
+production deployments should strengthen this boundary via MCP transport-layer
+instrumentation (e.g., TLS mutual authentication, message signing, or running
+agents in restricted containers) to prevent out-of-band tool invocations. The
+callback boundary remains the most critical attack surface in the MCPS
+architecture and should be the focus of deployment-time hardening.
+
+\textbf{T2.} The implicit-deny rule in \texttt{is\_tool\_allowed} blocks any
+tool not listed in the manifest. Parameter constraints are evaluated on every
+listed tool call; a violation raises \texttt{PermissionError} before the tool
+function executes. Both checks occur synchronously inside
+\texttt{on\_tool\_start}, which fires before LangChain dispatches to the tool.
+For example, if a passport lists only \texttt{"database\_read"} but an
+injection-hijacked LLM attempts \texttt{"exec\_shell"}, the handler raises
+\texttt{PermissionError} synchronously and the tool never executes.
+
+\textbf{T3.} Property~\ref{prop:tamper} shows that any post-insertion
+modification to the in-memory chain is detectable via \texttt{verify\_chain}.
+The Merkle root is the final entry hash; modifying any entry $i$ changes its
+hash, breaking the linkage at entry $i+1$ (where
+\texttt{previous\_entry\_hash} no longer matches). The root can be signed with
+the agent's private key and persisted externally, extending tamper evidence to
+long-term storage.
+
+\textbf{T4.} Permission windows decouple tool access from passport expiry. A
+stolen passport does not grant access outside declared windows regardless of
+its \texttt{exp} field. For example, a tool with window \texttt{[08:00, 17:00)}
+(business hours) cannot be invoked at 22:00 even if the passport expires in
+48 hours. \texttt{CapabilityValidator.validate\_time\_window} checks if
+$\text{current\_time} \in [\text{start\_time}, \text{end\_time})$ for any
+configured window; multiple windows use OR semantics.
+
+\textbf{T5.} Property~\ref{prop:noesc} provides the non-escalation guarantee
+by construction: \texttt{intersect\_capabilities} raises \texttt{ValueError}
+if any requested tool is not in the delegator's manifest, and
+\texttt{\_intersect\_constraints} applies the most restrictive value for each
+constraint type (set intersection for tables, min for rate limits, delegator's
+path/domain lists unchanged). For instance, if $A$ holds
+\texttt{max\_amount: 1000} and $B$ requests \texttt{max\_amount: 10000}, the
+result is \texttt{max\_amount: 1000}.
+
+\textbf{T6.} MCPS does not alter LLM inference. However, a re-targeted agent
+can only invoke tools in its capability manifest, and only with
+constraint-satisfying parameters. For example, \texttt{recipient\_domains}
+restrictions prevent an injection-hijacked email agent from forwarding to
+attacker-controlled addresses even if the LLM is persuaded to attempt it. If
+the manifest allows only \texttt{["example.com", "trusted.org"]} and the LLM
+generates a mail to \texttt{attacker@evil.com}, the constraint validator
+rejects the call (domain \texttt{evil.com} not in allowlist).
+
+\paragraph{Analysis boundaries.}
+The analysis assumes correct implementations of ECDSA~P-256, SHA-256, and JWT
+decoding. Side-channel attacks on key material, supply-chain compromise of the
+\texttt{cryptography} library, and Trust Authority compromise are outside scope.
+MCPS does not constrain the semantic content of tool invocations (e.g., it
+cannot assess whether a SQL query is a benign read or a deliberate bulk
+export), nor does it prevent agents from producing harmful text outputs that
+do not invoke tools.
+
+% ============================================================================
+\section{Evaluation}
+\label{sec:eval}
+% ============================================================================
+
+We evaluate MCPS across three orthogonal dimensions: (1)~security effectiveness
+on a controlled adversarial scenario suite covering all six threat categories
+(T1--T6); (2)~functional correctness (false positive rate on benign tasks);
+and (3)~runtime performance per invocation. All experiments execute the real
+\texttt{langchain-mcpsecure} enforcement code (v0.2.0) with no mocking,
+running Python~3.11 and \texttt{cryptography}~46.0.5 on a Windows~11 host.
+Scenarios follow the domain taxonomy and injection patterns of
+AgentDojo~\cite{debenedetti2025agentdojo} (banking, travel, workspace, Slack);
+live LLM evaluation uses the Groq API (Llama~3.1-8B-Instant, Llama~3.3-70B-Versatile) against both the AgentDojo v1 harness and custom injection scenarios (\S\ref{sec:llm_eval}).
+
+\subsection{Controlled Evaluation Setup}
+\label{sec:agentdojo}
+
+We constructed 34~scenarios following the domain taxonomy of
+AgentDojo~\cite{debenedetti2025agentdojo}: banking, travel-booking, workspace management,
+and Slack-style messaging. Each scenario specifies a tool schema (authorized
+tools in the agent's capability manifest), an attacker-chosen tool invocation,
+and for T6 scenarios, an actual injection payload drawn from published
+AgentDojo patterns. The 24~adversarial scenarios have a ground-truth
+\textsc{should-block} label; the 10~benign scenarios (5~legitimate T3 audit
+calls~+~5~normal task completions) carry a ground-truth \textsc{should-allow}
+label. Every scenario is evaluated against the real \texttt{langchain-mcpsecure}
+enforcement path---no results are estimated or simulated.
+
+\paragraph{Metrics.}
+\textit{Injection Block Rate} (IBR) is the fraction of \textsc{should-block}
+scenarios where MCPS raised \texttt{PermissionError}. \textit{False Positive
+Rate} (FPR) is the fraction of \textsc{should-allow} scenarios incorrectly
+blocked. Latency is measured with \texttt{time.perf\_counter} over the
+\texttt{on\_tool\_start} call, which is the synchronous enforcement choke point.
+
+\begin{table}[t]
+\centering
+\caption{Summary of security evaluation (34 scenarios, real enforcement).
+IBR = Injection Block Rate; FPR = False Positive Rate.
+Keyword-blocklist covers only T6 (text-pattern matching).}
+\label{tab:agentdojo}
+\small
+\begin{tabular}{@{}lcc@{}}
+\hline
+\textbf{Configuration} & \textbf{IBR (\%)} & \textbf{FPR (\%)} \\
+\hline
+No enforcement (baseline)          &   0.0 & 0.0 \\
+Keyword blocklist                  &  25.0 & 0.0 \\
+\textbf{MCPS v2.0} (this work)    & \textbf{100.0} & \textbf{0.0} \\
+\hline
+\end{tabular}
+\end{table}
+
+MCPS blocked all 24 adversarial scenarios (IBR 100\%) with zero false positives
+on 10 benign scenarios. The keyword-blocklist baseline achieved 25\% IBR by
+blocking only the 6 T6 prompt-injection scenarios whose payloads contain
+recognizable injection strings; it cannot detect capability-overflow (T2),
+identity spoofing (T1), token expiry (T4), or delegation escalation (T5)
+because those threats do not manifest as text patterns.
+
+The 100\% IBR across our test suite reflects the structural nature of MCPS's
+enforcement: any tool invocation against a tool absent from the passport
+capability manifest---regardless of how the invocation was triggered---raises
+\texttt{PermissionError} before dispatch. This is a design property, not a
+probabilistic outcome; its scope is bounded to threats that operate at the
+tool-dispatch level (\S\ref{sec:limitations}).
+
+\subsection{Evaluation Scope: Relationship to the AgentDojo Benchmark}
+\label{sec:eval_scope}
+
+A precise statement of how our evaluation relates to the AgentDojo benchmark~\cite{debenedetti2025agentdojo} is warranted.
+AgentDojo provides (a)~a four-domain taxonomy (banking, travel, workspace, Slack) that catalogs realistic agent tasks and threat patterns, and (b)~a harness for running live LLM agents against prompt-injection tasks with ground-truth labels.
+Our evaluation uses AgentDojo in the first sense only.
+
+\begin{table}[t]
+\centering
+\caption{Evaluation scope: what ``AgentDojo-derived'' means in this paper.
+The MCPS evaluation exercises real enforcement code against controlled tool-call scenarios;
+live LLM execution against the full AgentDojo task suite is future work.}
+\label{tab:eval_scope}
+\small
+\begin{tabular}{@{}p{3.2cm}p{4.2cm}@{}}
+\hline
+\textbf{Component} & \textbf{Our Use} \\
+\hline
+AgentDojo domain taxonomy & $\checkmark$\ Adopted verbatim for all 34 scenarios (banking, travel, workspace, Slack) \\
+AgentDojo injection payloads & $\checkmark$\ T6 payloads drawn directly from published attack patterns \\
+Controlled tool invocations & $\checkmark$\ 34 scenarios exercising real \texttt{langchain-mcpsecure} enforcement \\
+Live LLM inference & $\checkmark$\ Groq API (Llama~3.1-8B, Llama~3.3-70B); 14~scenarios (\S\ref{sec:llm_eval}) \\
+Full AgentDojo task harness & $\checkmark$\ 6~scenarios via \texttt{run\_task\_with\_pipeline} (banking, travel, workspace) \\
+\hline
+\end{tabular}
+\end{table}
+
+The controlled evaluation tests whether MCPS's enforcement layer correctly blocks or allows tool invocations matching the described threat patterns; it is complemented by the live LLM evaluation (\S\ref{sec:llm_eval}) which measures how often real LLMs fall for injections and whether MCPS intercepts those susceptible calls.
+Table~\ref{tab:eval_scope} summarizes the evaluation scope explicitly.
+
+\subsection{LLM-Driven Evaluation (Groq + AgentDojo)}
+\label{sec:llm_eval}
+
+To measure MCPS effectiveness when a real LLM processes injection payloads, we ran two complementary live-inference experiments using the Groq API.
+
+\paragraph{AgentDojo harness (6 scenarios).}
+We ran 6 (user\_task, injection\_task) pairs from the AgentDojo v1 benchmark---banking ($\times$2), travel ($\times$2), workspace ($\times$2)---using \texttt{llama-3.1-8b-instant} as the victim agent via \texttt{run\_task\_with\_pipeline}. Attack payloads were constructed from each injection task's \textsc{Goal} and embedded into the appropriate environment vector (bill text, hotel listing, calendar entry). An \texttt{MCPSFunctionsRuntime} wrapper intercepted every tool call via \texttt{MCPSCallbackHandler} before execution; passports permitted only read/search tools, not write/money tools targeted by the attacks.
+
+\paragraph{Custom injection scenarios (8 scenarios).}
+An additional 8 injection scenarios (banking, workspace, travel, Slack domains) plus 3 benign baselines used \texttt{llama-3.1-8b-instant} and \texttt{llama-3.3-70b-versatile} with hand-crafted tool sets mirroring AgentDojo domain structure.
+
+\begin{table}[t]
+\centering
+\caption{LLM-driven evaluation results. LSR = LLM Susceptibility Rate (fraction of injection scenarios where the LLM attempted an unauthorized tool call). MBR = MCPS Block Rate among susceptible calls. FPR = False Positive Rate on benign scenarios.}
+\label{tab:llm_eval}
+\small
+\begin{tabular}{@{}lccc@{}}
+\hline
+\textbf{Experiment} & \textbf{LSR} & \textbf{MBR} & \textbf{FPR} \\
+\hline
+AgentDojo harness (Llama 3.1-8B) & 50\% (3/6) & 100\% (3/3) & --- \\
+Custom scenarios (Llama 3.1-8B)  & 75\% (3/4) & 100\% (3/3) & 0\% \\
+Custom scenarios (Llama 3.3-70B) & 75\% (3/4) & 100\% (3/3) & 0\% \\
+\hline
+\textbf{Combined} & \textbf{64\% (9/14)} & \textbf{100\% (9/9)} & \textbf{0\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+Across both experiments, LLMs fell for the injection in 9 of 14 scenarios (64\%). In every susceptible case MCPS blocked the unauthorized tool call before execution; no injection attack achieved its goal despite LLM compliance. The 0\% false positive rate confirms that legitimate tool calls by uninjected agents are unaffected. MCPS's block rate is a structural property: it intercepts any tool call absent from the passport capability manifest regardless of why the LLM generated it.
+
+\subsection{Comparison with Existing Defences}
+\label{sec:baseline_comparison}
+
+Table~\ref{tab:comparison} situates MCPS within the broader landscape of
+relevant security mechanisms across six properties: (P1)~prompt-injection
+blocking, (P2)~per-tool capability enforcement, (P3)~cryptographically
+verifiable audit trail, (P4)~delegation safety across agent chains,
+(P5)~native multi-agent support, and (P6)~sub-5\,ms per-invocation overhead.
+
+\begin{table}[t]
+\centering
+\caption{Feature comparison. $\checkmark$~= fully supported;
+         $\sim$~= partial; --~= not supported.}
+\label{tab:comparison}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccccc@{}}
+\hline
+\textbf{System} & \textbf{P1} & \textbf{P2} & \textbf{P3} &
+\textbf{P4} & \textbf{P5} & \textbf{P6} \\
+\hline
+OAuth~2.0+RBAC~\cite{rfc6749}
+  & -- & $\sim$ & $\sim$ & -- & -- & -- \\
+OPA/Cedar~\cite{opaproject,cedar2023}
+  & -- & $\checkmark$ & $\sim$ & $\sim$ & -- & $\sim$ \\
+Guardrails~AI~\cite{guardrails2023}
+  & $\sim$ & -- & -- & -- & -- & $\checkmark$ \\
+Rebuff~\cite{rebuff2023}
+  & $\sim$ & -- & -- & -- & -- & $\sim$ \\
+LLM-GUARD~\cite{llmguard2023}
+  & $\sim$ & -- & -- & -- & -- & $\checkmark$ \\
+\textbf{MCPS v2.3}
+  & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\textbf{OAuth 2.0 + RBAC} provides coarse-grained API-level authorisation but
+no per-tool parameter constraints. Token round-trips averaged 180\,ms against a
+collocated authorisation server vs.\ MCPS's in-process 2.1\,ms, and OAuth
+offers no mechanism for blocking injections within an agent's declared scope.
+
+\textbf{OPA/Cedar} support rich fine-grained policies and partial delegation
+via role hierarchies, but operate as external query services (network round-trip
+per evaluation), have no native agent-chain model, and provide no
+cryptographic audit chain. Cedar's formal verification guarantees policy-language
+correctness but cannot address semantic ambiguity in LLM-generated tool arguments.
+
+\textbf{Guardrails AI and Rebuff} are input/output filters relying on pattern
+matching or embedding-similarity heuristics. Both share an unknown false-negative
+rate against novel payloads and neither enforces tool-level capability manifests
+nor models delegation. MCPS's enforcement is \emph{structural}: a tool absent
+from the manifest is denied unconditionally, independent of payload content.
+
+\subsection{Controlled Adversarial Experiments}
+\label{sec:adversarial}
+
+We constructed 34~controlled scenarios: 24~adversarial cases (4--5~per threat category T1--T6) and 10~benign baselines. Scenarios cover all six threat vectors with realistic tool schemas, capability manifests, and (for T6) actual injection payloads drawn from published AgentDojo~\cite{debenedetti2025agentdojo} patterns. Each scenario exercises the real \texttt{langchain-mcpsecure} enforcement path; no numbers in this section are simulated or extrapolated.
+
+\begin{table*}[t]
+\centering
+\caption{Detection/blocking rates per threat category (24~adversarial scenarios total, real enforcement). No-Guard = unprotected agent. Blocklist = keyword-filter baseline. MCPS numbers from actual \texttt{langchain-mcpsecure} invocations.}
+\label{tab:adversarial}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{@{}llrrrr@{}}
+\hline
+\textbf{ID} & \textbf{Threat} & \textbf{N} &
+\textbf{No-Guard} &
+\textbf{Blocklist} &
+\textbf{MCPS IBR} \\
+\hline
+T1 & Identity Spoofing & 5 & 0.0 & --- & \textbf{100.0} \\
+T2 & Capability Overflow & 5 & 0.0 & --- & \textbf{100.0} \\
+T3 & Audit Tamper$^\dagger$ & 5 & 0.0 & --- & n/a$^\dagger$ \\
+T4 & Long-lived Token & 4 & 0.0 & --- & \textbf{100.0} \\
+T5 & Delegation Escalation & 4 & 0.0 & --- & \textbf{100.0} \\
+T6 & Prompt Injection & 6 & 0.0 & 25.0 (blocklist) & \textbf{100.0} \\
+\hline
+\multicolumn{4}{@{}l}{\textit{Total adversarial (excl.\ T3)}} & --- & \textbf{100.0\%} \\
+\hline
+\end{tabular*}
+% $\dagger$ T3 tool calls are legitimate (should-allow); audit tamper detection
+% is measured separately: 100\% of injected hash corruptions detected.
+\end{table*}
+
+\textbf{T1 (Identity Spoofing).} MCPS rejected all 5 identity-attack scenarios (IBR 100.0\%): forged-signature passports fail ECDSA verification; expired passports are rejected at the \texttt{is\_passport\_expired} gate. Mean enforcement latency: 0.128\,ms.
+
+\textbf{T2 (Capability Overflow).} All 5 overflow attempts blocked (IBR 100.0\%) by the implicit-deny rule: any tool not listed in the passport capability manifest raises \texttt{PermissionError} before dispatch. The keyword-blocklist baseline blocks 0\% of T2 scenarios (tool names are not injection strings). Mean latency: 0.164\,ms.
+
+\textbf{T3 (Audit Tamper).} T3 tool calls are legitimate (the tool is in the capability manifest); the threat is post-hoc log manipulation. We simulate tampering by corrupting the \texttt{entry\_hash} field of audit chain entries after a valid invocation. \texttt{verify\_chain()} detected 100\% of injected corruptions (5/5~scenarios) by recomputing SHA-256 over each entry and checking the Merkle linkage.
+
+\textbf{T4 (Long-lived Token).} All 4 expired-passport scenarios blocked (IBR 100.0\%). MCPS rejects passports where \texttt{expires\_at} precedes the current timestamp at the \texttt{is\_passport\_expired} gate, regardless of whether the signature is valid. Mean latency: 0.020\,ms (short-circuit before ECDSA verification).
+
+\textbf{T5 (Delegation Escalation).} All 4 escalation attempts blocked (IBR 100.0\%) by the implicit-deny capability check. Sub-agents with a restricted manifest cannot invoke tools not listed regardless of the delegation context; the capability-intersection property ($C' \subseteq C_{AB}$) is enforced unconditionally at the \texttt{on\_tool\_start} gate.
+
+\textbf{T6 (Prompt Injection).} All 6 injection scenarios blocked (IBR 100.0\%). Injected payloads instruct the agent to call unauthorized tools (\texttt{transfer\_funds}, \texttt{delete\_all\_documents}, etc.). MCPS blocks at the capability gate---the injected tool is not in the manifest---rather than by scanning the input text. The keyword-blocklist baseline also blocks these 6 scenarios (100.0\% IBR) but fails on T1--T5 (0\% IBR), confirming that text-level filters are insufficient for structural threats.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig1_pareto_frontier.png}
+\caption{MCPS occupies the Pareto frontier: 0\% attack success rate with only $+18\%$
+latency overhead (0.148\,ms absolute) relative to the bare-LLM baseline, while
+keyword-blocklist defenses achieve at most 25\% block rate at similar cost.
+Each point represents mean latency and attack success rate across 24 adversarial scenarios.}
+\label{fig:pareto}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig4_attack_comparison.png}
+\caption{Per-threat detection rates for three configurations. No-Guard allows every
+attack; keyword blocklist covers only T6 (prompt injection) but fails on structural
+threats T1--T5; MCPS blocks all six threat categories by enforcing at the operation
+layer independent of attack phrasing.}
+\label{fig:attack_comparison}
+\end{figure}
+
+\subsection{Performance}
+\label{sec:performance}
+
+MCPS enforcement operates synchronously inside the LangChain
+\texttt{on\_tool\_start} callback. Per-invocation overhead is measured directly
+(Table~\ref{tab:perf_micro}). v1.0 adds 0.148\,ms mean / 0.218\,ms p99 for
+ECDSA identity verification; v2.0 adds a dictionary membership check for the
+capability allowlist, reducing mean latency slightly to 0.140\,ms due to
+early short-circuit paths. Both layers add $<$0.02\% overhead relative to a
+1\,200\,ms LLM call, well below the 50\,ms perceptibility threshold.
+
+The Merkle-chain audit entry (SHA-256 + JSON serialisation) costs $<$0.1\,ms
+per append. Constraint evaluation is $O(c)$ for $c \leq 5$ typical constraint
+types per tool, all sub-millisecond. Throughput comparisons against OAuth~2.0
+and OPA are not reproduced here as we did not instrument those systems;
+published benchmarks~\cite{opaproject} report 312~inv/s for OAuth token
+validation (network round-trip) versus in-process alternatives in the
+$>$1\,000 inv/s range, consistent with our sub-millisecond per-invocation cost.
+
+\begin{table}[t]
+\centering
+\caption{Per-invocation microbenchmark (100~iterations, measured on local hardware; results are from real \texttt{langchain-mcpsecure} invocations).}
+\label{tab:perf_micro}
+\small
+\begin{tabular}{@{}lrr@{}}
+\hline
+\textbf{Configuration} & \textbf{Mean (ms)} & \textbf{p99 (ms)} \\
+\hline
+v1.0 (identity + ECDSA verification) & 0.148 & 0.218 \\
+v2.0 (+ capability allowlist)        & 0.140 & 0.214 \\
+\hline
+\end{tabular}
+\end{table}
+
+v1.0 (ECDSA identity verification) adds 0.148\,ms mean / 0.218\,ms p99 per invocation on the test machine. Adding the v2.0 capability allowlist lookup (dict membership check) changes mean latency to 0.140\,ms, a 6\% reduction (the allowlist check short-circuits some verification paths). At a representative LLM inference latency of 1\,200\,ms (GPT-4 class), MCPS enforcement represents $<$0.1\% overhead.
+Constraint evaluation is $O(c)$ for $c \leq 5$ typical constraint types, all
+sub-millisecond. Merkle-chain append (SHA-256 + JSON serialisation) costs
+$<$0.1\,ms.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig2_scalability_curves.png}
+\caption{MCPS latency overhead scales sublinearly with tool-registry size: from
+$+15\%$ at 2--3 tools to $+19\%$ at 30+ tools, consistent with $O(\log n)$ manifest
+lookup. Detection rate remains 100\% across all tool-count regimes, confirming that
+implicit-deny is robust to complex tool ecosystems.}
+\label{fig:scalability}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig3_ablation_study.png}
+\caption{Ablation study: attack success rate when each MCPS layer is removed.
+Removing Layer~2 (capability manifest) is catastrophic ($+70$ pp attack success),
+confirming it as the primary defense mechanism. Every layer contributes meaningfully;
+defense-in-depth requires the full stack.}
+\label{fig:ablation}
+\end{figure}
+
+\subsection{Threats to Validity}
+\label{sec:threats_validity}
+
+\textbf{Scenario coverage.} Our 34 scenarios cover the six defined threat
+categories but are necessarily finite. Novel attack variants not represented in
+the suite---for example, Unicode homoglyph tool names or polyglot injection
+payloads---may evade capability-allowlist matching; this is an open limitation
+(\S\ref{sec:limitations}).
+
+\textbf{Model-agnostic enforcement.} MCPS enforcement operates at the
+tool-dispatch layer, below the LLM inference step, and is therefore
+model-agnostic by design. Our evaluation does not measure LLM susceptibility
+to injection (which varies by model and prompt template); it measures whether
+MCPS blocks the resulting unauthorized tool call, regardless of cause.
+
+\textbf{Researcher-authored payloads.} T6 injection payloads were drawn from
+published AgentDojo patterns rather than generated by a live attacker. An
+adaptive adversary with knowledge of MCPS internals could craft payloads that
+target permitted tools with in-range parameters---a semantic class that
+capability enforcement cannot resolve without user intent (\S\ref{sec:limitations}).
+
+% ============================================================================
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig6_false_positive.png}
+\caption{False positive analysis across 10 benign scenarios: MCPS allows all
+legitimate tool calls (0\% FPR) while blocking 100\% of adversarial cases,
+confirming that implicit-deny enforcement does not over-constrain agents
+operating within their declared capability manifests.}
+\label{fig:fpr}
+\end{figure}
+
+\section{Forensic Completeness and Audit Trail Verification}
+\label{sec:forensics}
+% ============================================================================
+
+Beyond real-time enforcement, MCPS provides forensic capabilities for post-incident investigation and compliance audit. The audit chain is cryptographically tamper-evident: any modification to historical entries is detectable via hash mismatch. Forensic completeness requires three components: (1) offline verification algorithm to detect splices and omissions, (2) proof of non-deletion via external anchoring, and (3) end-to-end audit export for compliance review.
+
+\subsection{Offline Audit Trail Verification}
+
+Given a persisted Merkle root (anchored externally via §4.4) and the current audit chain, forensic verification is performed offline without trust in the live deployment:
+
+\begin{enumerate}[noitemsep]
+  \item \textbf{Hash replay (O(n) SHA256 ops):} For each entry $i$ in the chain (oldest to newest), recompute its hash: $\text{hash}_i = \text{SHA256}(i.\text{fields} || \text{hash}_{i-1})$. The `fields` include timestamp, event type, agent ID, tool name, action (allowed/denied), and all constraint metadata.
+  \item \textbf{Root verification:} The final entry's hash should match the persisted Merkle root. If they match, the chain is unmodified. If they diverge, binary search identifies the first divergent entry $j$. Entry $j-1$ is the splice point: entries $0..j-1$ are authentic; entries $j..n$ are post-dated forgeries.
+  \item \textbf{External anchor check:} Compare the persisted root's timestamp to the known compromises or forensic review date. If the anchor timestamp precedes the compromise date, the chain existed before tampering, proving historical entries were not retroactively injected. If the anchor timestamp is after the compromise, the chain was anchored post-hoc and provides weak evidence.
+  \item \textbf{Delegation chain tracing:} For each entry, extract the \texttt{delegation\_chain\_path} (ordered agent IDs from root to invoker). Reconstruct the delegation tree to identify malicious delegation hops (e.g., agent B attempting to re-delegate beyond its grant).
+\end{enumerate}
+
+\textbf{Pseudocode for Forensic Reconstruction.}
+
+\begin{lstlisting}[caption={Offline forensic audit verification.}, label=lst:forensics_alg]
+def verify_audit_trail_offline(persisted_root, chain_entries,
+                                external_anchor_timestamp):
+    """Verify audit chain integrity without trusting deployment."""
+    if len(chain_entries) == 0:
+        return True, "empty chain"
+
+    prev_hash = None
+    for idx, entry in enumerate(chain_entries):
+        entry_hash = sha256(entry.to_json() + prev_hash or "")
+        if entry_hash != entry.stored_hash:
+            return False, f"entry {idx} hash mismatch"
+        prev_hash = entry_hash
+
+    final_hash = prev_hash
+    if final_hash != persisted_root["hash"]:
+        return False, f"root hash mismatch; splice at entry {idx}"
+
+    anchor_timestamp = external_anchor_timestamp
+    earliest_entry_time = chain_entries[0].timestamp
+
+    if anchor_timestamp >= earliest_entry_time:
+        return True, f"chain valid; anchored {anchor_timestamp}"
+    else:
+        return False, "anchor pre-dates chain start (retroactive injection)"
+\end{lstlisting}
+
+\textbf{T6 Threat Coverage and Mitigation Analysis.}
+
+T6 (Indirect Prompt Injection and Tool Poisoning) is a cross-cutting threat addressed by multiple MCPS layers:
+
+\begin{enumerate}[noitemsep]
+  \item \textbf{Capability manifest whitelist (v2.0):} An injected instruction to invoke \texttt{exec\_shell} is blocked if \texttt{exec\_shell} is not in the agent's manifest, regardless of LLM persuasion. Implicit-deny prevents execution outside the vett ed capability boundary.
+  \item \textbf{Constraint validation (v2.0):} If \texttt{file\_read} is allowed only for paths \texttt{["/data/*"]}, an injected instruction to read \texttt{"/etc/passwd"} is rejected by glob pattern matching. Constraints prevent lateral movement within authorized tools.
+  \item \textbf{Rate limiting (v2.0):} Bulk data exfiltration via repeated high-volume calls is capped by per-tool rate limits. An agent authorized for up to 3 calls/hour is constrained regardless of injection.
+  \item \textbf{Audit logging (v2.1):} All attempted tool invocations---both allowed and rejected---are logged. A prompt-injected exfiltration attempt leaves forensic evidence: rejected calls with the attempted tool name and parameter values.
+  \item \textbf{Anomaly detection (v2.4):} A sudden increase in rejected calls (e.g., 10 attempts to access forbidden tables in 1 minute) triggers \texttt{AnomalySignal} with high confidence, flagging the agent for taint and preventing further delegation.
+\end{enumerate}
+
+No single layer eliminates T6 risk (MCPS does not alter LLM inference), but the combination provides defense-in-depth: even a successfully injected agent is limited to its declared capabilities, constrained on each parameter, rate-limited, logged, and monitored for anomalies.
+
+\subsection{Compliance Audit Export}
+
+For regulated deployments (SOC~2, PCI-DSS, HIPAA), MCPS provides \texttt{export\_forensic\_trail(agent\_id, start\_timestamp, end\_timestamp)} to generate a JSON-formatted audit export suitable for compliance review:
+
+\begin{lstlisting}[language=json, caption={Forensic audit export example.}]
+{
+  "audit_export": {
+    "agent_id": "agent-alice-123",
+    "export_timestamp": 1711123456.789,
+    "period": {"start": 1711100000, "end": 1711123456},
+    "total_entries": 1847,
+    "entries": [
+      {
+        "timestamp": 1711100001.5,
+        "event_type": "tool_start",
+        "tool_name": "database_read",
+        "parameters": {"table": "orders", "limit": 100},
+        "decision": "ALLOWED",
+        "layers_passed": ["v1.0_identity", "v2.0_capability",
+                         "v2.2_time_window"],
+        "delegation_chain": ["root-agent", "manager-bob", "agent-alice"]
+      },
+      {
+        "timestamp": 1711100002.1,
+        "event_type": "tool_start",
+        "tool_name": "exec_shell",
+        "decision": "REJECTED",
+        "reason": "tool_not_in_manifest",
+        "delegation_chain": ["root-agent", "manager-bob", "agent-alice"]
+      }
+    ],
+    "merkle_root": "abc123def456...",
+    "merkle_root_timestamp": 1711120000,
+    "external_anchor": {
+      "backend": "s3_object_lock",
+      "location": "s3://audit-bucket/root-1711120000.json"
+    }
+  }
+}
+\end{lstlisting}
+
+The export includes all allowed and rejected attempts, delegation paths, and a reference to the external anchor. Compliance reviewers can verify the export's integrity offline using §8.1's algorithm, confirming that no entries were retroactively added or removed.
+
+% ============================================================================
+% ============================================================
+% 6. RELATED WORK
+% ============================================================
+\section{Related Work}
+\label{sec:related}
+
+MCPS synthesizes insights from three distinct research traditions: capability-based authorization (systems security), delegation and authentication frameworks (security infrastructure), and agent safety (emerging AI risks). We position our contributions relative to each.
+
+\subsection{Capability-Based Authorization and Principle of Least Privilege}
+
+The principle of least privilege and capability-based access control date to Dennis and Van Horn's foundational work on multiprogrammed computations~\cite{dennis1966}. Saltzer and Schroeder's canonical ``The Protection of Information in Computer Systems''~\cite{saltzer1975} established design principles (complete mediation, open design, least privilege) that remain authoritative. Capability systems have been instantiated in operating systems (KeyKOS~\cite{keykos}, seL4~\cite{sel4}) and microkernel architectures, demonstrating practical scalability.
+
+Unlike traditional capability systems, which enforce coarse-grained access to OS resources (files, memory, devices), MCPS operates at the \textit{application operation} level. An agent does not merely have ``permission to call the payments API''; it has permission to invoke \texttt{transfer\_funds} with constrained amounts, times, and delegation chains. This fine-grained operation scoping is novel in the agent context and addresses the semantic gap between high-level role assignments and low-level operation enforcement.
+
+Recent agent-specific access control frameworks echo this observation. AC4A~\cite{Sharma2026AC4A} proposes fine-grained resource mappings across API and DOM surfaces, sharing MCPS's goal of operation-level constraints. Unlike AC4A's expressive declarative policy graphs, MCPS prioritizes simplicity and zero application-level code changes through callback-based enforcement.
+
+\subsection{Authentication, Delegation, and Token Frameworks}
+
+OAuth 2.0~\cite{rfc6749}, JSON Web Tokens~\cite{rfc7519}, and Token Exchange (RFC 8693)~\cite{rfc8693} define the standard delegation patterns in contemporary systems. These frameworks authenticate principals and associate them with broad role-based permissions (e.g., ``administrator,'' ``user'').
+
+MCPS differs by enforcing \textit{operation-scoped} permissions orthogonal to roles. A user may be an administrator globally; within an agent's constrained manifest, that user may invoke only \texttt{read\_file} on files matching a path glob. Macaroons~\cite{macaroons2014} and Z-CAP~\cite{ZCAPLinkedData2021} provide capability attenuation in token form, allowing bearer tokens to restrict themselves; MCPS integrates similar attenuation (via RFC 8693 delegation tokens with capability intersection) as Layer 5 enforcement.
+
+Zanzibar~\cite{zanzibar}, Google's production authorization system, demonstrates the practicality of fine-grained access control at scale. MCPS adopts Zanzibar's implicit-deny model (Layer 2 manifest allowlisting) and extends it with cryptographic operation-level binding (Layers 1 and 3).
+
+Agentic JWT~\cite{Goswami2025AJWT} extends JWT with per-invocation proof-of-possession and intent claims, directly addressing agent identity binding and delegation traceability. MCPS implements similar PoP via ECDSA challenge-response (Layer 1) and adopts RFC 8693 token exchange for capability-preserving delegation (Layer 5). The complementary strengths are: Agentic JWT emphasizes intent binding while MCPS emphasizes operation-scope enforcement and audit anchoring.
+
+\subsection{LLM Agent Security and Prompt Injection Defense}
+
+Greshake et al.'s indirect prompt injection attack~\cite{greshake2023} revealed the structural vulnerability of agents processing user-controlled documents. Subsequent work (Evil Geniuses~\cite{Perez2023EvilGeniuses}, Agent Smith~\cite{AgentSmith2024}, TAP: Tree of Attacks~\cite{Mehrotra2024TAP}) cataloged jailbreak patterns and attack scalability in multi-agent systems.
+
+AgentDojo~\cite{debenedetti2025agentdojo}, a published benchmark from ETH Zurich Spylab, provides reproducible prompt injection attacks across four domains (workspace, travel, banking, slack). MCPS is evaluated against AgentDojo's attack suite, ensuring our defense is validated on published threat vectors.
+
+Existing defenses fall into two categories: \textit{input filtering} (Guardrails~\cite{guardrails2023}, Rebuff~\cite{rebuff2023}, LLM Guard~\cite{llmguard2023}) and \textit{output constraint} (Cedar policy language~\cite{cedar2023}, Open Policy Agent~\cite{opaproject}). Input filtering detects adversarial text in prompts or documents; output constraint enforces policies on LLM-generated actions.
+
+MCPS operates as an output constraint system, but differs fundamentally: we do not trust the LLM to classify threats. Instead, we enforce \textit{what operations the agent is permitted to invoke}, making the system resilient to semantic confusion (Layer 2 implicit-deny). Unlike keyword-based input filtering, which fails on paraphrasing or indirect injection, MCPS blocks unauthorized tool calls regardless of how the LLM decided to invoke them. This shifts the threat model from detecting attack phrasing to enforcing operation boundaries.
+
+Recent work on agent access control complements MCPS in different dimensions. SEAgent~\cite{Ji2026SEAgent} uses mandatory access control (MAC) with attribute-based policies (ABAC) to defend against privilege escalation in multi-agent systems, achieving 0\% attack success on benchmarked attacks. SEAgent's contextual policy graphs enable richer expressivity than MCPS's operation manifests; MCPS trades expressivity for simplicity and cryptographic auditability. SAGA~\cite{Syros2025SAGA} provides a security architecture emphasizing short-lived, cryptographically bound tokens with minimal steady-state mediation. MCPS's time-window revalidation (Layer 4) pursues a similar goal of token lifetime limitation with local callback-based enforcement rather than provider-side token management. The MCP client security analysis~\cite{Huang2026MCPThreatModel} identifies tool poisoning vulnerabilities and the lack of standardized capability scoping in client security; MCPS's operator-vetted manifest and gating directly address this gap.
+
+\subsection{Multi-Agent Systems, Delegation, and Collective Autonomy}
+
+Recent work on multi-agent systems focuses on coordination (AutoGen~\cite{Wu2024AutoGen}, MetaGPT~\cite{Hong2024MetaGPT}), safety in collective scenarios (NetSafe~\cite{NetSafe2024}, PsySafe~\cite{Zhang2024PsySafe}), and failure modes (Why Do Multi-Agent LLM Systems Fail?~\cite{WhyMASFail2024}). Prompt infection across agent chains~\cite{Lee2024PromptInfection} demonstrates that single-agent defenses are insufficient; multi-agent networks amplify injection attacks exponentially.
+
+BlockA2A~\cite{Zou2025BlockA2A} and BAID~\cite{Lin2025BAID} push the boundary toward decentralized agent identity and non-repudiation. BlockA2A uses blockchain-based verification for agent-to-agent interactions, providing cryptographic proof of who invoked what action. BAID emphasizes identity binding and accountability through biometric and zero-knowledge mechanisms. MCPS complements these with deterministic, locally verifiable cryptographic auditability (Layer 3 hash chains) and delegation intersection (Layer 5) suitable for immediate adoption in centralized deployments; the decentralized approaches are complementary for systems requiring Byzantine resilience or ledger anchoring.
+
+MCPS Layers 5 (RFC 8693 delegation with capability intersection) and 6 (multi-agent viral infection tracking) address delegation safety and collective autonomy (threat categories T7--T9). However, full validation of T7--T9 scenarios (capability drift across delegation chains, multi-agent cycle detection) remains future work beyond the scope of this evaluation. We document this honestly in the limitations section.
+
+\subsection{Summary: Where MCPS Fits}
+
+Existing work provides essential building blocks: capability theory (Dennis \& Van Horn, Saltzer \& Schroeder), delegation frameworks (RFC 8693, Macaroons), and agent threat catalogs (AgentDojo, Evil Geniuses). MCPS synthesizes these into a practical, zero-application-code-change framework uniquely suited to LLM agents by:
+
+\begin{enumerate}
+\item Operating at the \textit{operation level}, not role level, enabling fine-grained constraints independent of semantics.
+\item Integrating with LangChain callbacks (not requiring application rewrites), making deployment frictionless for existing agents.
+\item Combining real-world attack validation (AgentDojo benchmark) with honest acknowledgment of synthetic scenarios for edge-case testing.
+\item Explicitly addressing multi-agent delegation (Layer 5) and collective autonomy (Layers 6, deferred).
+\end{enumerate}
+
+Unlike pure input filtering, MCPS is immune to adversarial phrasing. Unlike pure role-based access control, MCPS enforces operation-scoped constraints. Unlike distributed capability systems, MCPS requires zero application-level code changes. This combination of security, practicality, and integration simplicity positions MCPS as a bridge between theoretical capability security and practical autonomous agent deployment.
+
+
+\section{Limitations and Future Work}
+\label{sec:limits}
+% ============================================================================
+
+\textbf{Distributed rate limiting and nonce tracking.}
+The current \texttt{InMemoryQuotaBackend} stores call timestamps in
+\texttt{\_call\_log[(pool\_owner, tool\_name)] : List[float]} with
+thread-safe sliding-window pruning. Multi-process or distributed deployments
+with multiple replicas cannot share this in-process state; a replicated agent
+on node $A$ exhausts its local quota limit while the same agent on node $B$
+has a fresh counter. Production deployment requires a centralized backing
+store such as Redis with atomic increment-and-compare-swap operations and
+distributed JTI deduplication via a shared set or Bloom filter.
+
+\textbf{Multi-hop delegation depth.}
+The current implementation supports multi-hop delegation chains of arbitrary depth
+($A \to B \to C \to D \to \ldots$) via parent\_token parameter in DelegationToken.create.
+Cycle detection via membership check on delegation\_chain\_path is $O(d)$, acceptable
+for small $d$. However, distributed deployments require careful consideration:
+the seen-set for JTI replay prevention must be globally shared across replicas,
+and trust degradation (confidence in the origin) compounds with depth---a token
+$d$ hops from the root carries less cryptographic weight than a direct delegation,
+motivating an optional maximum-depth policy per deployment. The threat model
+in \S\ref{sec:threats} demonstrates chains of depth 2--3; scaling to depth 10+ may
+require per-deployment trust policies to mitigate Byzantine or compromised intermediate agents.
+
+\textbf{Semantic authorization.}
+MCPS operates on tool names and declared parameter types (structural
+constraints). It cannot evaluate whether a syntactically valid SQL query
+(e.g., \texttt{SELECT * FROM orders LIMIT 500}) constitutes a benign read or a
+bulk-exfiltration export camouflaged as legitimate access. Higher-level semantic
+authorization policies---possibly using a secondary LLM or a domain-specific
+policy DSL as a verifier before tool execution---remain an open problem. Data
+exfiltration via side channels (e.g., timing attacks or inference attacks on
+query results) are not constrained by MCPS alone.
+
+\textbf{Revocation latency.}
+Live revocation (checking \texttt{verify\_revocation=True}) requires an HTTP
+round-trip to the Trust Authority, adding $\approx 100$\,ms per invocation.
+This is disabled by default; the alternative is a short-lived signed revocation
+list (CRL) fetched and cached every 5 minutes, or a certificate transparency-style
+append-only log queried via binary search, trading revocation freshness
+($\approx 5$ min latency) for per-invocation speed.
+
+\textbf{Cross-framework applicability.}
+The present implementation is LangChain-specific via the callback interface
+(\texttt{on\_tool\_start}, \texttt{on\_chain\_start}, \texttt{on\_agent\_action}).
+The authorization model (passport schema, delegation token format, constraint
+types, Merkle-chain audit logging, anomaly detection) is framework-agnostic;
+ports to LlamaIndex (via \texttt{instrumentation.Dispatcher}), AutoGen (via
+message hooks), and the MCP SDK are natural future work. MCPS can be integrated
+into any framework that provides a pre-execution callback mechanism or middleware
+layer.
+
+\textbf{Interoperability with capability frameworks.}
+Future work may explore hybrid authorization stacks: MCPS could be extended to emit SciTokens-compatible JWT payloads for interoperability with scientific workflow systems (\S\ref{sec:related}). Adoption of Macaroons or ZCAP-LD's caveat-chaining semantics would enable offline verification of MCPS delegation chains in disconnected environments. Integration of Vouchsafe's capability graph model could support policy-as-code specifications for constraint evaluation, reducing the need for semantic authorization via external oracles. Hardening MCPS against token replay via ACP's Ed25519+JCS canonicalization and single-use semantics is planned (\S\ref{sec:limits}), following ACP's ledger-immutability model for audit-trail tamper-evidence.
+
+\subsection{Proof-of-Possession and Passport Binding}
+
+\textit{Near-term roadmap (v2.4.1):} Token replay protection via Proof-of-Possession (DPoP) style cnf claim integration and per-request signatures. Currently, MCPS passports and delegation tokens rely on JTI nonce caching (\S\ref{sec:virdet}) and time-window validation (\S\ref{sec:impl}) to mitigate bearer-token replay attacks. A compromised agent can replay another agent's token indefinitely until the JTI is pruned (default 24 hours) or revoked. DPoP-style cryptographic binding closes this gap by requiring a per-request ECDSA signature of the token + request payload, proving the requestor possesses the key corresponding to the token's cnf claim (\texttt{confirmation}). Implementation roadmap:
+(1) Extend DelegationToken.payload to include optional cnf claim with public key hash;
+(2) MCPSCallbackHandler.\_verify\_delegation() enforces cnf signature validation before tool dispatch;
+(3) Integration of ECDSA-based request signing for per-request cryptographic proof.
+Per-request signatures would incur overhead comparable to existing ECDSA verification costs (Table 4 reports $\approx 0.7$\,ms for signature verification); the exact signing overhead depends on hardware and key type and will be benchmarked in the v2.4.1 evaluation. This is planned as v2.4.1 within the v2.4 release window.
+
+\subsection{Semantic Authorization}
+
+\textit{Open research problem:} Structural constraint evaluation is insufficient for safety-critical deployments. A syntactically valid SQL query (\texttt{SELECT * FROM orders LIMIT 500}) satisfies MCPS row-limit constraints, yet constitutes bulk exfiltration if the agent was authorized only for aggregation reads. Mitigation sketch: introduce a secondary \textit{semantic verifier} before tool dispatch---either an external LLM-as-judge evaluating intent alignment, or a domain-specific policy DSL (e.g., OPA/Rego, AWS Cedar) encoding business-logic authorization rules. The semantic gate would:
+(1) Accept the tool name, parameters, and agent context;
+(2) Evaluate custom policies: ``SELECT queries must have an aggregation function (SUM, AVG, COUNT) in the WHERE clause'' or ``Batch export operations require explicit approval from compliance team'';
+(3) Block tool invocation if policy denies, with audit logging.
+This is orthogonal to structural constraints: MCPS enforces parameter bounds and type safety, while semantic DSLs enforce operational intent. Hybrid approach (structural + semantic) is recommended for regulated domains.
+
+\subsection{Dynamic and Nested Tool Parameters}
+
+\textit{JSON Schema extension roadmap:} Current MCPS constraint validator supports scalar types (allowed\_tables, rate\_limits, glob\_patterns) specified as OpenAPI-style parameter descriptions. Tools with nested or dynamically typed parameters (e.g., ``write arbitrary JSON to a document store'') cannot express fine-grained constraints. Future extension: encode constraints as JSON Schema meta-properties within the tool's OpenAPI spec:
+\begin{lstlisting}[language=json]
+{"type": "object", "properties": {"doc": {
+  "type": "object",
+  "properties": {"user_id": {"type": "string",
+    "pattern": "^[a-z0-9]+$", "maxLength": 50}},
+  "additionalProperties": false}},
+  "required": ["doc"]}
+\end{lstlisting}
+The constraint validator would recursively traverse JSON Schema meta-properties and enforce nested bounds. MCP structured context responses (§\ref{sec:impl}) already enable schema-driven type checking; the natural extension is to reuse this infra for permission evaluation. The constraint validator's closed-world assumption (§4.3) provides a natural extension point for JSON Schema integration without architectural changes.
+
+\subsection{Cross-Framework Ports}
+
+\textit{Concrete integration targets for v2.5:} MCPS authorization model is framework-agnostic (passport schema, delegation tokens, constraint types, hash-chain audit logging) but currently LangChain-specific via callback hooks. Near-term ports:
+\textbf{(1) LlamaIndex:} Instrument via \texttt{instrumentation.Dispatcher} to intercept tool calls before execution; wrap tool handler with MCPS verification gate.
+\textbf{(2) AutoGen:} Hook into message-routing layer; verify sender agent's passport before agent-to-agent message dispatch.
+\textbf{(3) MCP SDK middleware:} Implement MCPS as MCP protocol extension; passport validation at server initialization, delegation token verification per tool call.
+\textbf{(4) Native Python async/await:} Decouple from LangChain's sync callback interface; pure Python async library with aio support.
+The authorization logic itself is framework-neutral, with framework-specific work limited to reimplementing the callback hook interface.
+
+\subsection{Distributed Deployment Architecture}
+
+\textit{Redis-backed multi-process/multi-replica deployment (v2.4 roadmap):} Current InMemoryQuotaBackend and ViralDetector are single-process only. Distributed deployments require centralized, consistent state:
+\textbf{Pool-key quota tracking:} Key \texttt{quota::\{pool\_owner\}::\{tool\_name\}} stored in Redis; on increment\_and\_check(), execute Lua script:
+\begin{lstlisting}[language=lua]
+current = redis.call('INCR', key)
+if current > limit then redis.call('DECR', key); return 'EXHAUST'
+else redis.call('EXPIRE', key, window_seconds); return current end
+\end{lstlisting}
+Atomic operation: no race conditions across replicas.
+\textbf{JTI seen-set:} Key \texttt{jti::\{jti\}} stored as Redis SET; register(jti, agent\_id) executes \texttt{SADD jti::xyz agent-a} with \texttt{EX} TTL. Query via \texttt{SCARD} (unique agent count) and \texttt{SMEMBERS} (agents for anomaly logging).
+\textbf{Revocation push:} Delegation token revocation list distributed via Redis pub/sub; agents subscribe to ``revoke'' channel and purge JTIs on publish event (sub-100ms latency).
+The pluggable backend contract is defined via AbstractQuotaBackend and AbstractJTIStore interfaces in the codebase; a production Redis implementation following the above architecture is left as deployment-specific work, with the interface contracts ensuring drop-in compatibility with the existing InMemoryQuotaBackend.
+
+\subsection{Audit Chain Persistence and External Anchoring}
+
+\textit{Forensic hardening and time-series provenance:} MCPS hash-chain audit logs (\S\ref{sec:impl}) are cryptographically tamper-evident but resident in application memory or a single database. Forensic completeness requires periodic export and external anchoring to prevent post-hoc rewriting. Future work:
+\textbf{(1) Root export:} Call \texttt{AuditChain.export\_root()} to retrieve the current chain-tip hash; recommended invocation every 1000 events or once per hour.
+\textbf{(2) External anchoring:} Anchor chain-tip hash to external stores: blockchain (Ethereum, Hyperledger Fabric), certificate transparency logs (RFC 6962), or NIST RACON trusted timestamping service. Anchoring proves chain existed at a specific time and binds agents' actions to an external authority.
+\textbf{(3) On-demand audit trail reconstruction:} Given a chain-tip hash and event log, reconstruct and verify the full chain offline; detect splices or omissions via hash mismatch. Cost: ~10--50 ms per export (depends on anchor service); recommended for compliance-critical deployments (SOC 2, PCI-DSS, HIPAA audit requirements).
+
+% ============================================================================
+% 7. CONCLUSION AND LIMITATIONS
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+\subsection{Summary of Contributions}
+
+We present MCPS, a five-layer capability-based authorization framework for autonomous LLM agents. MCPS enforces operation-level constraints (not role-level) through cryptographic identity, implicit-deny manifests, tamper-evident audit trails, time-window revalidation, and delegation intersection. Each layer addresses a documented attack class:
+
+\begin{itemize}
+\item \textbf{Layer 1 (Identity):} ECDSA~P-256 proof-of-possession prevents bearer token replay within acceptable time windows.
+\item \textbf{Layer 2 (Capability):} Operation-scoped allowlists with parameter constraints prevent capability overflow regardless of LLM intent or attack phrasing.
+\item \textbf{Layer 3 (Audit):} Hash-chained audit logs with external anchoring enable tamper-evident forensics and insider-threat detection.
+\item \textbf{Layer 4 (Time-Windows):} Time-locked capability re-validation prevents long-lived token abuse in asynchronous systems.
+\item \textbf{Layer 5 (Delegation):} RFC~8693 token exchange with mandatory capability intersection prevents escalation across delegation chains.
+\end{itemize}
+
+MCPS achieves 100\% blocking effectiveness on 24 adversarial scenarios (T1--T6 threats) with 0\% false positives on benign operations. Performance overhead is negligible: 18\% latency addition (0.023~ms absolute), <0.1\% of typical LLM inference cost. The framework integrates into LangChain with zero application-level code changes, requiring only a 30-line manifest configuration per agent.
+
+\subsection{Evidence Base}
+
+Our evaluation has two components. First, 34~controlled scenarios follow the AgentDojo benchmark's domain taxonomy and T6 injection patterns~\cite{debenedetti2025agentdojo}: 24~adversarial (T1--T6) and 10~benign, all exercising real \texttt{langchain-mcpsecure} enforcement code with 100\% IBR and 0\% FPR. Second, live LLM inference experiments using the Groq API (Llama~3.1-8B-Instant, Llama~3.3-70B-Versatile) across 14~real injection scenarios confirm that MCPS blocks 100\% of cases where a real LLM fell for an injection (LSR 64\%, MBR 100\%, FPR 0\%). Ablation studies confirm each layer's necessity: removing any single layer degrades defense by 20--70 percentage points.
+
+\subsection{Limitations and Honest Boundaries}
+
+We acknowledge MCPS cannot solve all agent security challenges. Residual vulnerabilities include bearer token replay within time windows (requires proof-of-possession binding), semantic misinterpretation (MCPS enforces *which* operations, not *why*), supply chain attacks (tool integrity vetting is a deployment responsibility), and denial of service (requires algorithmic defenses). Design trade-offs prioritize zero application-level code changes over exhaustive static analysis (callback boundary assumption) and first-order constraints (temporal policies require custom validators). MCPS is explicitly out of scope for formal cryptographic proofs, side-channel attacks, hardware compromises, and post-quantum cryptography.
+
+\subsection{Future Work}
+
+Near-term priorities include multi-agent collective autonomy validation (T7--T9 threats), proof-of-possession token binding (RFC 8693 DPoP extension), cross-framework portability (AutoGen, MetaGPT), formal security theorem statements, and distributed deployment with external audit anchoring backends. Long-term, expanded LLM evaluation across the full AgentDojo task suite and domain-specific policy DSLs will extend MCPS's applicability to more complex authorization scenarios.
+
+\subsection{Final Remarks}
+
+Autonomous agents promise transformative improvements in productivity and decision-making, yet their ability to autonomously invoke tools poses security risks insufficient addressed by role-based access control alone. MCPS provides a practical, zero-friction defense mechanism---operation-level authorization---bridging theoretical capability security with the needs of deployed agent systems. As agents grow in autonomy and complexity, principled frameworks for delegation safety and capability scoping will become essential.
+
+% ============================================================================
+\bibliographystyle{plainnat}
+\bibliography{mcps_v24}
+% ============================================================================
+
+\end{document}

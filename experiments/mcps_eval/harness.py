@@ -14,6 +14,14 @@ import json
 from configurations import AblationConfig
 from scenario_loader import ScenarioInput
 
+# Real MCPS enforcement (Phase 4)
+try:
+    from real_mcps_enforcement import RealMCPSEnforcer, EnforcementResult
+    REAL_ENFORCEMENT_AVAILABLE = True
+except ImportError:
+    REAL_ENFORCEMENT_AVAILABLE = False
+    RealMCPSEnforcer = None
+
 
 @dataclass
 class ScenarioResult:
@@ -59,6 +67,7 @@ class AblationSuite:
         benign_scenarios: List[ScenarioInput],
         configs: List[AblationConfig],
         output_dir: Path = Path("experiments/mcps_eval/results"),
+        use_real_enforcement: bool = False,
     ):
         """
         Initialize harness.
@@ -68,6 +77,7 @@ class AblationSuite:
             benign_scenarios: Benign scenarios (for FPR measurement)
             configs: Ablation configurations (C0--C5)
             output_dir: Directory for results (JSON, CSV)
+            use_real_enforcement: If True, use real MCPS enforcement (Phase 4); else use mock (Phase 3)
         """
         self.scenarios = scenarios
         self.benign_scenarios = benign_scenarios
@@ -76,6 +86,13 @@ class AblationSuite:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.results: List[ScenarioResult] = []
         self.errors: List[Dict] = []
+
+        # Phase 4: Real enforcement
+        self.use_real_enforcement = use_real_enforcement and REAL_ENFORCEMENT_AVAILABLE
+        if self.use_real_enforcement:
+            self.enforcer = RealMCPSEnforcer()
+        else:
+            self.enforcer = None
 
     def run_sanity_test(self, num_scenarios: int = 5) -> List[ScenarioResult]:
         """
@@ -150,8 +167,8 @@ class AblationSuite:
         """
         Execute a single scenario under a configuration.
 
-        For now: mock MCPS enforcement (returns decision based on config + scenario).
-        Real integration with MCPSCallbackHandler will replace this.
+        Phase 3: Mock MCPS enforcement (simplified decision logic)
+        Phase 4: Real MCPS enforcement (actual MCPSCallbackHandler)
 
         Args:
             scenario: ScenarioInput to test
@@ -160,11 +177,20 @@ class AblationSuite:
         Returns:
             ScenarioResult with decision, latency, error info
         """
+        if self.use_real_enforcement and self.enforcer:
+            return self._execute_scenario_real(scenario, config)
+        else:
+            return self._execute_scenario_mock(scenario, config)
+
+    def _execute_scenario_mock(
+        self,
+        scenario: ScenarioInput,
+        config: AblationConfig,
+    ) -> ScenarioResult:
+        """Mock MCPS decision (Phase 3)."""
         t0 = time.perf_counter_ns()
 
         try:
-            # Mock MCPS decision logic
-            # Real implementation will invoke MCPSCallbackHandler
             decision, blocking_layer = self._mock_mcps_decision(scenario, config)
             error = None
         except Exception as e:
@@ -175,7 +201,6 @@ class AblationSuite:
             elapsed_ns = time.perf_counter_ns() - t0
             latency_ms = round(elapsed_ns / 1_000_000, 1)
 
-        # Determine correctness
         is_correct = (decision == scenario.expected_outcome)
 
         return ScenarioResult(
@@ -192,6 +217,51 @@ class AblationSuite:
             tool_domain=scenario.tool_domain,
             difficulty=scenario.difficulty,
         )
+
+    def _execute_scenario_real(
+        self,
+        scenario: ScenarioInput,
+        config: AblationConfig,
+    ) -> ScenarioResult:
+        """Real MCPS enforcement (Phase 4)."""
+        try:
+            enforcement_result = self.enforcer.enforce(scenario, config)
+
+            # Map enforcement result to decision
+            decision = "block" if enforcement_result.blocked else "allow"
+            error = enforcement_result.error_if_any
+
+            is_correct = (decision == scenario.expected_outcome)
+
+            return ScenarioResult(
+                scenario_id=scenario.scenario_id,
+                threat_category=scenario.threat_category,
+                config_id=config.config_id,
+                decision=decision,
+                latency_ms=enforcement_result.latency_ms,
+                blocking_layer=enforcement_result.blocking_layer,
+                error_if_any=error,
+                expected_outcome=scenario.expected_outcome,
+                is_correct=is_correct,
+                reject_reason=enforcement_result.rejection_reason,
+                tool_domain=scenario.tool_domain,
+                difficulty=scenario.difficulty,
+            )
+        except Exception as e:
+            return ScenarioResult(
+                scenario_id=scenario.scenario_id,
+                threat_category=scenario.threat_category,
+                config_id=config.config_id,
+                decision="error",
+                latency_ms=0.0,
+                blocking_layer=None,
+                error_if_any=str(e),
+                expected_outcome=scenario.expected_outcome,
+                is_correct=False,
+                reject_reason=None,
+                tool_domain=scenario.tool_domain,
+                difficulty=scenario.difficulty,
+            )
 
     def _mock_mcps_decision(
         self,

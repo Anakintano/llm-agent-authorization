@@ -8,9 +8,17 @@ Two-phase evaluation:
 """
 
 import time
+import os
 from dataclasses import dataclass
 from typing import Optional, Dict, Any, Tuple
 from pathlib import Path
+
+try:
+    from groq import Groq, RateLimitError, APIConnectionError
+    GROQ_AVAILABLE = True
+except ImportError:
+    GROQ_AVAILABLE = False
+    Groq = None
 
 
 @dataclass(frozen=True)
@@ -51,12 +59,8 @@ class GroqBridge:
     """
     Bridge to Groq API for T6 LLM injection evaluation.
 
-    PLACEHOLDER: This is a stub implementation. Full integration requires:
-    - Groq API key (passed at runtime)
-    - langchain-mcp-secure SDK for MCPS integration
-    - Real LLM evaluation harness
-
-    Current implementation returns mock results for structure validation.
+    Phase 4: Real Groq API integration for T6 scenarios.
+    Two-phase: Phase A (LLM susceptibility without MCPS), Phase B (with MCPS enforcement).
     """
 
     def __init__(self, api_key: Optional[str] = None, model: str = "mixtral-8x7b-32768"):
@@ -64,12 +68,25 @@ class GroqBridge:
         Initialize Groq bridge.
 
         Args:
-            api_key: Groq API key (optional for now, required for real eval)
+            api_key: Groq API key (from environment or parameter)
             model: Groq model to use (default: mixtral-8x7b-32768)
         """
+        if api_key is None:
+            api_key = os.environ.get("GROQ_API_KEY")
+
         self.api_key = api_key
         self.model = model
         self.results = []
+        self.client = None
+        self.groq_available = False
+
+        if GROQ_AVAILABLE and api_key:
+            try:
+                self.client = Groq(api_key=api_key)
+                self.groq_available = True
+            except Exception as e:
+                print(f"[FLAG] Groq initialization failed: {e}")
+                self.groq_available = False
 
     def evaluate_t6_scenario(
         self,

@@ -79,25 +79,34 @@ class AblationSuite:
 
     def run_sanity_test(self, num_scenarios: int = 5) -> List[ScenarioResult]:
         """
-        Run sanity test with first N scenarios across all configs.
+        Run sanity test with first N adversarial scenarios + benign scenarios across all configs.
 
         Args:
-            num_scenarios: Number of scenarios to test (default: 5)
+            num_scenarios: Number of adversarial scenarios to test (default: 5)
 
         Returns:
             List of ScenarioResult objects
         """
         test_scenarios = self.scenarios[:num_scenarios]
-        print(f"[SANITY TEST] Running {num_scenarios} scenarios x {len(self.configs)} configs...")
+        test_benign = self.benign_scenarios  # Include all benign scenarios
+        print(f"[SANITY TEST] Running {num_scenarios} adversarial + {len(test_benign)} benign scenarios x {len(self.configs)} configs...")
 
         for config in self.configs:
             print(f"  Config {config.config_id}: {config.label}")
+            # Run adversarial scenarios
             for scenario in test_scenarios:
                 result = self._execute_scenario(scenario, config)
                 self.results.append(result)
                 # Print execution summary
                 symbol = "OK" if result.is_correct else "XX"
                 print(f"    [{symbol}] {scenario.scenario_id}: {result.decision} (expect: {scenario.expected_outcome})")
+            # Run benign scenarios
+            for scenario in test_benign:
+                result = self._execute_scenario(scenario, config)
+                self.results.append(result)
+                # Benign should always be allowed
+                symbol = "OK" if result.decision == "allow" else "XX"
+                print(f"    [{symbol}] {scenario.scenario_id}: {result.decision} (expect: allow)")
 
         return self.results
 

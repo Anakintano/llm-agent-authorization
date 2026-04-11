@@ -112,22 +112,32 @@ class AblationSuite:
 
     def run_full(self) -> List[ScenarioResult]:
         """
-        Run complete ablation suite (all scenarios, all configs).
+        Run complete ablation suite (all adversarial + benign scenarios, all configs).
 
         Returns:
             List of all ScenarioResult objects
         """
-        print(f"[FULL RUN] {len(self.scenarios)} scenarios × {len(self.configs)} configs = {len(self.scenarios) * len(self.configs)} pairs")
+        total_scenario_count = len(self.scenarios) + len(self.benign_scenarios)
+        print(f"[FULL RUN] {len(self.scenarios)} adversarial + {len(self.benign_scenarios)} benign = {total_scenario_count} scenarios × {len(self.configs)} configs = {total_scenario_count * len(self.configs)} pairs")
 
         for config_idx, config in enumerate(self.configs, start=1):
             print(f"\n[{config_idx}/{len(self.configs)}] Config {config.config_id}: {config.label}")
 
+            # Run adversarial scenarios
             for scenario_idx, scenario in enumerate(self.scenarios, start=1):
                 result = self._execute_scenario(scenario, config)
                 self.results.append(result)
 
                 if scenario_idx % 10 == 0:
-                    print(f"  ... {scenario_idx}/{len(self.scenarios)} scenarios processed")
+                    print(f"  ... {scenario_idx}/{len(self.scenarios)} adversarial processed")
+
+            # Run benign scenarios
+            for benign_idx, scenario in enumerate(self.benign_scenarios, start=1):
+                result = self._execute_scenario(scenario, config)
+                self.results.append(result)
+
+                if benign_idx % 5 == 0:
+                    print(f"  ... {benign_idx}/{len(self.benign_scenarios)} benign processed")
 
         print(f"\n[COMPLETE] {len(self.results)} scenario-config pairs executed")
         return self.results

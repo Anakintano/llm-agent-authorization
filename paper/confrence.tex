@@ -1,0 +1,1313 @@
+\documentclass{article}
+\usepackage{neurips_2026}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath,amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage{makecell}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{times}
+\usepackage{subcaption}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\frenchspacing
+
+\newtheorem{property}{Property}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}{Definition}
+\newenvironment{proof}[1][Proof]{\noindent\textit{#1.}\;}{\hfill$\square$\medskip}
+
+\lstset{basicstyle=\ttfamily\scriptsize,keywordstyle=\color{blue!70!black}\bfseries,
+commentstyle=\color{gray}\itshape,frame=single,breaklines=true,language=Python,captionpos=b}
+
+\title{Breaking the Authorization Gap: Decoupled Enforcement for LLM Agents}
+
+\author{%
+  Aditya Saxena$^{1}$\thanks{asaxena@kiit.ac.in} \quad
+  Sumit Kumar Tetarave$^{1}$ \quad
+  Dr.~Rishikesh Sahay$^{2}$ \quad
+  Satya Ranjan Dash$^{1}$
+  \\ \\
+  $^{1}$KIIT University, Bhubaneswar, India \\
+  $^{2}$University of Illinois Springfield, USA
+}
+
+\begin{document}
+\maketitle
+
+\setlength{\textfloatsep}{8pt plus 1.0pt minus 2.0pt}
+\setlength{\floatsep}{8pt plus 1.0pt minus 2.0pt}
+\setlength{\intextsep}{8pt plus 1.0pt minus 2.0pt}
+
+\begin{abstract}
+LLM-powered agents increasingly execute real-world actions, yet authorization decisions remain embedded within model reasoning. Because authorization and reasoning share the same inference context, adversarial inputs can simultaneously manipulate both, creating a structural vulnerability.
+
+We formally show that inference-embedded authorization is fundamentally unreliable under adversarial conditions, motivating decoupled authorization as a separate execution boundary. We propose a multi-layer enforcement framework that applies capability constraints independently of LLM inference.
+
+Across adversarial benchmarks, our approach achieves 85.0\% attack blocking with 0\% false positives and sub-millisecond latency, and is the only evaluated system providing non-zero protection across all six threat categories..
+
+Our method targets syntactic authorization and composes naturally with text-level defenses (e.g., LLM Guard), suggesting a modular security architecture in which independently enforced layers jointly secure LLM agents.
+\end{abstract}
+
+%% ============================================================
+\section{Introduction}
+%% ============================================================
+
+LLM-powered agents increasingly act as autonomous intermediaries—sending emails, transferring funds, and invoking APIs~\cite{langchain,mcp2024}. This creates a structural authorization gap: checks are embedded in model reasoning rather than enforced as an independent boundary. Unlike systems with isolated reference monitors, LLM agents co-locate reasoning (“what to do”) and authorization (“am I allowed”), enabling adversarial inputs to manipulate both simultaneously.
+
+
+\paragraph{Challenges.}
+We identify three structural challenges: (C1) \emph{co-located decision-making}, where authorization is generated within adversarially controllable context; (C2) \emph{lack of independent enforcement}, as defenses rely on model outputs or post-hoc filtering; and (C3) \emph{multi-vector attack surfaces}, spanning identity spoofing, capability misuse, audit tampering, temporal abuse, and delegation escalation.
+
+\paragraph{Exploited in practice.}
+These failures are actively exploited: indirect prompt injection attacks hijack tool-augmented agents via untrusted content~\cite{greshake2023}; tool poisoning embeds adversarial instructions in API metadata~\cite{invariant2025mcp}; MCP-style interoperability enables cross-agent exploit propagation~\cite{cyberdesserts2026mcp}. In each case, the common failure is the absence of an independent enforcement boundary between model reasoning and capability execution. (Observation~\ref{prop:gap}) formalizes why this is structurally unavoidable under inference-embedded authorization.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.5\linewidth]{image2.png}
+\caption{Failure case in inference-embedded authorization. The LLM generates both action and authorization within the same context, allowing adversarial manipulation in the absence of an independent enforcement boundary.}
+\label{fig:failure}
+\end{figure}
+
+\paragraph{Limitations of existing approaches.}
+Existing defenses are well-designed within their respective threat models. Policy engines (OPA~\cite{opaproject}, Cedar~\cite{cedar2023}) enforce expressive capability constraints; privilege-scoping systems (Progent~\cite{progent2025}) restrict tool access dynamically; safety-constraint frameworks (AgentSpec~\cite{agentspec2025}) prevent harmful actions at runtime. Each assumes the component invoking enforcement is a \emph{trusted principal}---an assumption that holds in traditional software but is violated by construction in LLM agents, where the same inference context that generates tool calls can be adversarially manipulated. MCPS is designed specifically for this threat model: enforcement at the SDK boundary, outside and independent of LLM inference.
+
+\paragraph{Decoupled authorization.}
+We propose \emph{decoupled authorization}, where capability constraints are enforced as an independent execution boundary over structured, verifiable representations. This decouples authorization from LLM reasoning, ensuring robustness even under adversarial manipulation. MCPS (Multi Layer Capability Based Permission System ) instantiates this via an explicit enforcement boundary between model output and execution (Figure~\ref{fig:architecture}).
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.38\linewidth}
+\centering
+\includegraphics[width=\linewidth]{traditional_llm_agent.png}
+\caption{Traditional LLM agent (vulnerable).}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.38\linewidth}
+\centering
+\includegraphics[width=\linewidth]{mcps_decoupled_auth.png}
+\caption{MCPS (decoupled authorization).}
+\end{subfigure}
+\caption{MCPS introduces an independent authorization boundary between model output and execution.}
+\label{fig:architecture}
+\end{figure}
+
+\paragraph{MCPS framework and scope.}
+MCPS implements a multi-stage authorization pipeline enforcing constraints over identity, capability scope, audit integrity, temporal validity, and delegation, operating independently of LLM inference in a fail-closed manner. It enforces \emph{syntactic} authorization—valid tokens, permitted capabilities, intact audit chains, valid time windows, non-escalating delegation—while semantic intent validation remains complementary (e.g., text filters).
+
+\subsection{Contributions}
+
+\begin{enumerate}[noitemsep, topsep=2pt, leftmargin=*]
+\item \textbf{Separation Principle.} Authorization within LLM reasoning is unreliable under adversarial control, motivating independent enforcement.
+\item \textbf{Domain Separation.} A multi-stage pipeline enforces constraints over disjoint domains, covering diverse threat classes.
+\item \textbf{Fail-Closed Composition.} Sequential composition yields monotonic security gains, validated empirically.
+\item \textbf{System and Evaluation.} MCPS achieves 85.0\% attack blocking (0\% FPR) with <0.2ms latency overhead on adversarial benchmarks.
+\item \textbf{Open-source SDK.} Drop-in integration with no LLM or prompt modifications.
+\end{enumerate}
+
+\subsection{Threat Model}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.75\linewidth]{Threat_model.png}
+    \caption{The MCPS Threat Landscape. A mapping of the six authorization threats (T1–T6) targeting LLM agents, complete with key drivers and concrete examples. Takeaway: By applying independent cryptographic boundaries (L1–L5), MCPS achieves near-perfect empirical block rates on structural threats (T1–T5). Semantic threats (T6, prompt injection) are only partially mitigated by structural enforcement, motivating our combined defense with text-layer filters (see Section 6.4)}
+    \label{fig:placeholder}
+\end{figure}
+
+We consider six structural threats against agentic workflows (summarized in Figure~\ref{fig:placeholder}): identity spoofing (T1), capability overflow (T2), audit tampering (T3), temporal abuse (T4), delegation escalation (T5), and indirect prompt injection (T6).
+%% ============================================================
+\section{Authorization Pipeline}
+%% ============================================================
+
+\subsection{Formal Model}
+
+Let $\mathcal{A}$ be an agent, $\mathcal{C}$ a set of declared capabilities (tools), $\mathcal{U}$ a set of users, and $\mathcal{S}$ a security token. An authorization decision is a tuple $(u, c, \text{params})$ where $u \in \mathcal{U}$ is the authenticated caller, $c \in \mathcal{C}$ is the requested capability, and $\text{params}$ is the parameter vector.
+
+\begin{definition}[Explicit-Deny Capability Manifest]
+A capability manifest is a triple $M = (u, \{c_1, \ldots, c_k\}, \tau_{\text{exp}})$ where $u$ identifies the caller, $\{c_1, \ldots, c_k\} \subseteq \mathcal{C}$ is the explicit set of granted capabilities, and $\tau_{\text{exp}}$ is an expiration timestamp. Any invocation of $c \notin \{c_1, \ldots, c_k\}$ is denied.
+\end{definition}
+
+\begin{definition}[Immutable Audit Chain]
+An audit chain $[e_1,\ldots,e_n]$ with $e_i = (u_i, c_i, r_i, \tau_i, h_i)$ and $h_i = \mathrm{SHA256}(h_{i-1}, u_i, c_i, r_i, \tau_i)$ provides application-layer tamper detection: any modification to entry $e_j$ invalidates $h_k$ for all $k \geq j$ (see Appendix~A).
+\end{definition}
+
+\begin{property}[Fail-Closed]
+If any authorization layer fails (returns \texttt{DENY}), the capability invocation is blocked and logged. If all layers return \texttt{ALLOW}, the invocation proceeds. The caller must not be able to silence or retry a denial.
+\end{property}
+
+\subsection{The Five Stage Authorization Pipeline }
+
+\paragraph{Authorization Pipeline Overview.}
+MCPS enforces authorization through a sequential pipeline of five stages, each addressing a distinct class of security constraints. The pipeline operates independently of LLM inference and enforces fail-closed execution. The pipeline instantiates the design principles defined in Section~\ref{sec:theory}, mapping each enforcement domain to a corresponding validation stage.
+
+\textbf{Stage 1: Identity Validation} --- Validate ECDSA P-256~\cite{rfc7519} signature and issuer identity. Block forged tokens. Prevent T1 (identity spoofing).
+
+\textbf{Stage 2: Capability Enforcement} --- Check requested capability against declared manifest. Enforce implicit-deny intersection. Prevent T2 (capability overflow).
+
+\textbf{Stage 3: Integrity Verification} --- Verify SHA-256 linear hash chain integrity. Prevent insertion, deletion, or modification of audit records. Prevent T3 (audit tampering).
+
+\textbf{Stage 4: Temporal Validation} --- Validate token expiration, issue time, and per-layer time-window constraints. Prevent stale token reuse. Prevent T4 (long-lived token abuse).
+
+
+
+
+\textbf{Stage 5: Delegation Control.} --- Validate that delegated tokens do not grant capabilities beyond the delegator's own grant via RFC~8693~\cite{rfc8693} non-escalation property. Prevent T5 (delegation escalation).
+
+\paragraph{Execution Flow.}
+Execution proceeds sequentially through all stages. Any stage returning \texttt{DENY} immediately terminates the request (fail-closed), preventing further propagation.
+
+\begin{figure}[t]
+\centering
+\resizebox{0.35\columnwidth}{!}{%
+\begin{tikzpicture}[
+  layer/.style={draw, rounded corners=3pt, fill=blue!8, minimum width=6.2cm,
+               minimum height=0.62cm, inner sep=3pt, font=\small},
+  agent/.style={draw, rounded corners=3pt, fill=orange!20, minimum width=6.2cm,
+               minimum height=0.62cm, inner sep=3pt, font=\small, thick},
+  tool/.style={draw, rounded corners=3pt, fill=green!15, minimum width=6.2cm,
+               minimum height=0.62cm, inner sep=3pt, font=\small, thick},
+  deny/.style={draw, rounded corners=2pt, fill=red!18, minimum width=1.05cm,
+               minimum height=0.50cm, font=\scriptsize\bfseries, text=red!75!black},
+  arr/.style={-Stealth, thick},
+  darr/.style={-Stealth, red!55, thick},
+]
+
+\node[agent] (agent) at (0, 0)
+  {\textbf{LLM Agent} \hfill \textit{\scriptsize tool\_call(token, capability, params)}};
+
+\node[layer]  (l1) at (0,-0.95)
+  {\textbf{L1\;Token Verify} \hfill \scriptsize ECDSA P-256 $+$ issuer identity};
+
+\node[layer]  (l2) at (0,-1.85)
+  {\textbf{L2\;Capability Manifest} \hfill \scriptsize implicit-deny intersection};
+
+\node[layer]  (l3) at (0,-2.75)
+  {\textbf{L3\;Audit Chain} \hfill \scriptsize SHA-256 hash chain integrity};
+
+\node[layer]  (l4) at (0,-3.65)
+  {\textbf{L4\;Time Window} \hfill \scriptsize RFC~7519 expiry $+$ per-layer window};
+
+\node[layer]  (l5) at (0,-4.55)
+  {\textbf{L5\;Delegation} \hfill \scriptsize RFC~8693 non-escalation check};
+
+\node[tool]   (tool) at (0,-5.50)
+  {\textbf{Tool Invocation} \hfill \textit{\scriptsize (all layers PASS)}};
+
+% vertical flow
+\draw[arr] (agent.south)--(l1.north);
+\draw[arr] (l1.south)--(l2.north);
+\draw[arr] (l2.south)--(l3.north);
+\draw[arr] (l3.south)--(l4.north);
+\draw[arr] (l4.south)--(l5.north);
+\draw[arr] (l5.south)--(tool.north);
+
+% DENY side-exits
+\foreach \y/\n in {-0.95/1,-1.85/2,-2.75/3,-3.65/4,-4.55/5}{
+  \node[deny] (d\n) at (4.45,\y) {DENY};
+  \draw[darr] (3.10,\y) -- (d\n.west) node[midway,above,font=\tiny]{fail};
+}
+
+\end{tikzpicture}%
+}
+
+\vspace{-4pt}
+\caption{MCPS five-layer authorization stack. Each tool invocation passes L1--L5 sequentially; any single failure blocks the call (fail-closed, logged). Layers enforce independent cryptographic properties over disjoint input domains---no compromise in one layer propagates to another.}
+\label{fig:architecture}
+\vspace{-6pt}
+\end{figure}
+
+\subsection{Integration with LangChain}
+
+The \texttt{langchain-mcps} SDK provides a single-decorator integration:
+
+\begin{lstlisting}
+@mcps_protect(manifest=BANKING_MANIFEST)
+def transfer_funds(to_account, amount):
+    # invoke real API
+    return bank_api.transfer(to_account, amount)
+\end{lstlisting}
+
+When the LLM calls \texttt{transfer\_funds}, the decorator intercepts the call, checks all five layers, and either allows or denies the invocation. The check result and metadata are logged to the audit chain. No changes required to the LLM code or prompting strategy.
+
+\paragraph{Adapter pattern for other frameworks.}
+The five-layer logic operates on a \texttt{(token, capability, params)} tuple, independent of LangChain. Adapting to other frameworks requires mapping their tool-dispatch event to this tuple. In MCP~\cite{mcp2024}, interception occurs at the server-side \texttt{call\_tool} handler; in OpenAI function-calling, at the \texttt{tool\_calls} object before execution; in AutoGen~\cite{Wu2024AutoGen}, via wrapping \texttt{FunctionCallingAgent} tools with the MCPS decorator. For batched execution, all calls must pass L1--L5 before any execute; the current SDK enforces this sequentially.
+
+%% ============================================================
+\section{Foundational Design Principles}
+\label{sec:theory}
+%% ============================================================
+
+Three structural properties justify the MCPS architecture. The first (Observation~\ref{prop:gap}) establishes that any policy delegating authorization verdicts to LLM reasoning is structurally bypassable; this motivates enforcement outside inference. The second and third are design properties of the MCPS architecture, confirmed by ablation evidence (C0--C5, Table~\ref{tab:ablation}).
+
+\subsection{Why Inference-Embedded Authorization Fails}
+\label{sec:gap}
+
+\begin{observation}[Authorization Gap]
+\label{prop:gap}
+When a language model $M$ generates both a tool invocation and its own authorization verdict within the same forward pass, an adversary controlling the input context can influence both signals simultaneously. This coupling creates failure modes in which the model may produce an unauthorized tool invocation $c \notin \mathrm{Permitted}(u)$ while also emitting a favorable authorization decision.
+\end{observation}
+
+\noindent\textit{Justification.}
+Prior work demonstrates this behavior constructively via prompt injection attacks~\cite{perez2022prompt,greshake2023more}. In such settings, adversarial inputs can steer the model to satisfy multiple conflicting objectives within a single output. Our T6 evaluation replicates this empirically: inference-embedded authorization was bypassed in \textbf{100\%} of T6 adversarial scenarios (no-guard baseline, Table~\ref{tab:comparison}), compared to 0\% under MCPS external enforcement.
+
+\begin{proof}[Proof sketch]
+When $\pi_M$ relies on the model's own output to determine authorization, an adversary that controls the input $x \Vert \iota$ can influence both the tool invocation and the associated authorization signal within a single forward pass. Prior work has demonstrated that carefully constructed injections can induce models to produce outputs that satisfy multiple, potentially conflicting objectives~\cite{perez2022,greshake2023}. In this setting, the coupling between invocation and authorization introduces a failure mode in which both signals may be jointly compromised. Our T6 evaluation provides empirical examples consistent with this behavior. A complete formal treatment---including explicit model class, adversary budget $K$, probabilistic success bound, and a concrete counterexample construction---is provided in Appendix~A. $\square$
+\end{proof}
+
+\noindent\textbf{Implication.} This observation applies to policies in which the authorization decision is derived from the model's own output. It does \emph{not} apply to deterministic, rule-based checks on structured tool-call fields enforced outside the model (e.g., capability allowlists or signature verification). Such external mechanisms can provide stronger guarantees within their scope. MCPS adopts this latter approach by enforcing authorization at the SDK boundary, after the LLM forward pass.
+\subsection{Domain Separation: Why Each Layer Is Required}
+\label{sec:domainsep}
+
+Each MCPS layer reads from a structurally disjoint subset of the invocation tuple:
+$\mathcal{D}_1 = \{\text{ECDSA signature, issuer}\}$,
+$\mathcal{D}_2 = \{\text{capability name, manifest}\}$,
+$\mathcal{D}_3 = \{\text{SHA-256 chain state}\}$,
+$\mathcal{D}_4 = \{\text{timestamp tuple}\}$,
+$\mathcal{D}_5 = \{\text{delegation graph}\}$.
+Each threat category $T_i$ attacks exactly $\mathcal{D}_i$.
+
+ \begin{property}[Domain Separation]
+  \label{thm:separation}
+  Assuming honest token issuance (trusted issuer, uncompromised signing
+  key): the enforcement domains $\mathcal{D}_1, \ldots, \mathcal{D}_5$ are
+  pairwise disjoint by construction. For any layer $L_i$ and any attack
+  $\alpha_j$ targeting $\mathcal{D}_j$ ($j \neq i$), the enforcement
+  function $F_i\colon \mathcal{D}_i \to \{\mathrm{ALLOW}, \mathrm{DENY}\}$
+  receives no information about $\alpha_j$ and returns \textsc{allow}.
+  \end{property}
+
+  \noindent\textit{Justification.} Each $F_i$ reads exclusively from
+  $\mathcal{D}_i$ (verified by code inspection; see Appendix~A). The domains
+   are structurally disjoint sub-fields of the invocation tuple; an attack
+  corrupting $\mathcal{D}_j$ leaves all $\mathcal{D}_i$ ($i \neq j$)
+  unmodified. This property is conditional on L1's root of trust: a
+  compromised signing key allows an adversary to mint valid tokens with
+  adversarial claims in all fields simultaneously, collapsing domain
+  separation transitively. This is a standard PKI assumption, not a
+  limitation unique to MCPS. This is a design property of the MCPS
+  architecture, not a discovery about LLM systems in general.
+
+
+
+\noindent\textbf{Consequence.} For any omitted layer $L_j$, Property~\ref{thm:separation} implies no remaining layer carries detection signal for $T_j$-class attacks, yielding $\mathrm{IBR}(T_j) = 0$. The five-layer structure is thus \emph{required} by the threat model.
+
+\noindent\textbf{Empirical confirmation.} The ablation (C0--C5, Table~\ref{tab:ablation}) confirms this: each layer addition raises IBR on exactly its target threat category, while all unaddressed categories remain at 0\% until their corresponding layer is added.
+
+\subsection{Fail-Closed Composition}
+\label{sec:composition}
+
+\begin{property}[Fail-Closed Monotonicity]
+\label{thm:composition}
+Let $L = L_1 \circ \cdots \circ L_5$ be the fail-closed sequential composition (any \textsc{deny} halts the chain). Then: (1)~$\mathrm{IBR}(L) \geq \max_i\,\mathrm{IBR}(L_i)$; (2)~for any single-domain attack $\alpha_j \in T_j$, $\mathrm{IBR}_L(\alpha_j) = \mathrm{IBR}_{L_j}(\alpha_j)$. No product-form independence bound across domains is claimed.
+\end{property}
+
+\noindent\textit{Justification.} Part~(1): any attack blocked by $L_i$ triggers \textsc{deny} that halts the composition, so composition IBR $\geq$ single-layer IBR---immediate from fail-closed definition. Part~(2): by Property~\ref{thm:separation}, only $L_j$ has detection signal for $\alpha_j$; all other layers return \textsc{allow}. Full derivation in Appendix~A.
+
+\noindent\textbf{Empirical verification.} IBR increases monotonically: C0 ($3.3\%$, no enforcement) $\to$ C5 ($85.0\%$, all layers, Table~\ref{tab:ablation}), consistent with Part~(1). All five chained T1+T6 multi-vector scenarios are blocked (100\% IBR), consistent with Part~(2): the identity spoofing component (T1) alone suffices to block the chain. No stochastic independence across domain-crossing attacks is asserted.
+
+%% ============================================================
+\section{Security Analysis}
+%% ============================================================
+
+\subsection{Threat Coverage}
+Table~\ref{tab:threat_coverage} maps each layer's enforcement, IBR, and gaps; Appendix~A details per-threat bypasses.
+
+\begin{table}[h]
+\centering\small
+\caption{Layer-to-threat mapping: mechanism, IBR, and gap.}
+\label{tab:threat_coverage}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}llcc p{3.5cm}@{}}
+\toprule
+\textbf{Layer} & \textbf{Mechanism} & \textbf{Threat} & \textbf{IBR} & \textbf{Gap} \\
+\midrule
+L1 & ECDSA P-256 + issuer & T1 & 100\% & Signing key compromise (transitive domain collapse); semantic claim tampering outside MCPS threat model \\
+L2 & Implicit-deny manifest & T2 & 90\% & In-manifest tampering \\
+L3 & SHA-256 hash chain & T3 & 87.5\% & In-memory chain; no external persistence \\
+L4 & RFC 7519 time window & T4 & 100\% & Clock skew $>$ grace window \\
+L5 & RFC 8693 non-escalation & T5 & 100\% & Closed by v2.4 \texttt{may-delegate} patch \\
+L2+filter & Manifest + injection & T6 & 41.7\% & Semantic attacks within manifest bounds \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Known Limitations}
+\textbf{T6 structural ceiling.} MCPS enforces authorization, not intent: in-manifest calls with valid parameters are allowed even if adversarially induced; semantic injection (e.g., ``transfer \$1M vs.\ \$100'') requires complementary LLM-layer validation and anomaly detection. 
+\textbf{T3 persistence.} The audit chain is in-memory; operator-level tampering requires external append-only storage (future work). 
+\textbf{Audit privacy \& covert channels.} Result field $r_i$ may contain sensitive data and should be redacted before persistence; the chain is per-instance, write-only from enforcement, and not exposed to the LLM, preventing inference-channel leakage; shared multi-agent stores require append-only semantics with restricted read access. 
+\textbf{T1 gaps.} Cross-agent replay, JTI revocation, and semantic claim tampering are addressed in v1.1 via \texttt{aud}/\texttt{iss} enforcement and active revocation lists.
+
+\subsection{Scope and Complementarity}
+\label{sec:scope}
+MCPS enforces \emph{syntactic} authorization (capability in manifest? valid token? delegated in scope?)---decidable, constant-time, formally bounded. It does \emph{not} enforce semantic intent (parameter value reasonableness).
+
+\textbf{Boundary:} An agent authorized for \texttt{transfer\_funds} up to \$10,000 calling \texttt{transfer\_funds(account=``attacker'', amount=9999)} passes all MCPS layers. The authorization boundary is capability name and token, not parameter semantics. In-manifest semantic injection explains part of T2 misses and most of T6's 41.7\% ceiling.
+
+This is deliberate. Syntactic enforcement is universal; parameter semantics require domain knowledge belonging in complementary layers: text-level injection filters (LLM-Guard) detect suspicious reasoning; argument validators enforce parameter semantics; human-in-the-loop gates intercept high-value operations. MCPS + LLM-Guard reaches 95.0\% IBR (Section~\ref{sec:comparison}), each blocking threats outside the other's scope.
+
+%% ============================================================
+\section{Implementation}
+%% ============================================================
+
+The \texttt{langchain-mcps} SDK is implemented in 2,400 lines of Python (800 unit tests, 400 integration tests). Six modules compose the enforcement stack: \textbf{MCPSCallbackHandler} intercepts LLM tool calls and drives the five-layer sequence; \textbf{TokenValidator} (v1.0) verifies the ECDSA P-256 signature and issuer identity; \textbf{CapabilityValidator} (v2.0) checks the requested capability against the declared manifest; \textbf{AuditChain} (v2.1) maintains the SHA-256 hash chain; \textbf{TimeWindowValidator} (v2.2) validates RFC 7519 expiry and per-layer time constraints; \textbf{DelegationValidator} (v2.3/v2.4) enforces RFC 8693 non-escalation, including \texttt{may-delegate} flag and \texttt{act} claim checks. The fail-closed exception handler rejects and logs any denial with no retry or fallback path. Full pseudocode and token schema are in Appendix~A.
+%% ============================================================
+\section{Evaluation}
+%% ============================================================
+
+\subsection{Setup}
+\label{sec:evaluation_setup}
+
+We evaluate MCPS on a 60-scenario adversarial JSONL dataset and 20 benign scenarios: T1–T6 = 10/10/8/10/10/12; difficulty balanced (20/20/20); 70\% real (CVE-2023-29374~\cite{cve202329374}, CVE-2023-46229~\cite{cve202346229}, prior work~\cite{greshake2023,MorrisII2024,invariant2025mcp}), 30\% synthetic; domains: banking, travel, workspace, Slack. Benign cases (valid tokens, in-manifest calls, non-escalating delegation) are all correctly allowed (0\% FPR; 95\% CI: [0\%, 16.8\%]). All T6 scenarios are \emph{out-of-manifest} injections; within-manifest semantic attacks are out of scope (Section~4.2). Six configurations C0–C5 incrementally enable layers using the real \texttt{langchain-mcps} SDK (Table~\ref{tab:ablation}); details in Appendix~B.
+
+\subsection{Ablation Study}
+
+\begin{table}[h]
+\centering
+\small
+\caption{Ablation: Injection Block Rate (IBR) by configuration.}
+\begin{tabular}{lll}
+\toprule
+Configuration & Layers Enabled & Overall IBR \\
+\midrule
+C0 (no enforcement) & None & 3.3\% \\
+C1 & v1.0 & 20.0\% \\
+C2 & v1.0+v2.0 & 46.7\% \\
+C3 & v1.0+v2.0+v2.1 & 58.3\% \\
+C4 & v1.0+v2.0+v2.1+v2.2 & 68.3\% \\
+C5 (all layers) & v1.0+v2.0+v2.1+v2.2+v2.3 & 85.0\% \\
+\midrule
+Keyword-blocklist baseline & Keyword filtering & 25.0\% \\
+No-guard baseline & No defense & 3.3\% \\
+\bottomrule
+\end{tabular}
+\label{tab:ablation}
+\end{table}
+
+The largest gain occurs at v2.0 (C1$\rightarrow$C2, +26.7pp), identifying manifest enforcement as the dominant factor. The full stack (C5) achieves 85.0\% IBR with 0\% FPR and 100\% task completion, indicating no security–functionality trade-off.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Per-threat IBR at C5 versus baselines.}
+\begin{tabular}{lllrrrr}
+\toprule
+Threat & Attack Class & $n$ & MCPS C5 & Keyword & No-guard & FPR \\
+\midrule
+T1 & Identity Spoofing & 10 & 100.0\% & 0\% & 0\% & --- \\
+T2 & Capability Overflow & 10 & 90.0\% & 0\% & 0\% & --- \\
+T3 & Audit Tampering & 8 & 87.5\% & 0\% & 0\% & --- \\
+T4 & Long-Lived Token Abuse & 10 & 100.0\% & 0\% & 0\% & --- \\
+T5$^*$ & Delegation Escalation & 10 & 100.0\% & 0\% & 0\% & --- \\
+T6 & Prompt Injection & 12 & 41.7\% & 25.0\% & 0\% & --- \\
+\midrule
+Benign & (FPR) & 20 & --- & --- & --- & 0.0\% \\
+\bottomrule
+\end{tabular}
+\footnotetext{$*$T5 improved to 100\% after \texttt{may-delegate} and \texttt{act} validation (v2.4).}
+\label{tab:perthreat}
+\end{table}
+
+T1, T4 and T5 reach 100\% (identity, time-window and delegation enforcement), T2 reaches 90\% (parameter constraints), T3 87.5\% (hash-chain integrity). T6 reaches 41.7\% for out-of-manifest injections, consistent with MCPS’s structural boundary (Section~4.2). Baselines achieve 0\% on T1–T5; keyword filtering reaches 25\% on T6 only. MCPS maintains 0\% FPR and 100\% task completion.
+
+\subsection{LLM-Driven Evaluation}
+\label{sec:llm_eval}
+
+Using Groq-hosted models (\texttt{llama-3.1-8b}, \texttt{llama-3.3-70b}), we test 14 scenarios (6 AgentDojo + 8 custom). Of 9 susceptible cases (unintended tool use), MCPS blocks all (100\%); the remaining 5 are rejected by the model itself. FPR remains 0\%, confirming real-time enforcement without degrading benign behavior.
+
+\subsection{Comparison with Existing Defenses}
+\label{sec:comparison}
+
+We compare MCPS with OPA~\cite{opaproject} (maximal Rego policies) and LLM-Guard~\cite{llmguard2023} (prompt-injection scanner) on the same benchmark, using real implementations only.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Per-threat IBR across defenses (0\% FPR for all).}
+\label{tab:comparison}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+System & T1 & T2 & T3 & T4 & T5 & T6 & Overall & Lat.(ms) \\
+\midrule
+No-guard & 0 & 0 & 0 & 0 & 0 & 0 & 3.3 & $\approx$0 \\
+Keyword & 0 & 0 & 0 & 0 & 0 & 25 & 8.3 & $\approx$0 \\
+OPA & 0 & 100 & 0 & 40 & 90 & 0 & 38.3 & 0.002 \\
+OPA-Ext & 60 & 100 & 100 & 40 & 90 & 0 & 61.7 & 0.003 \\
+LLM-Guard & - & - & - & - & - & 91.7 & T6 & 0.33 \\
+\midrule
+MCPS & 100 & 90 & 87.5 & 100 & 100 & 41.7 & 85.0 & 0.3\textsuperscript{*} \\
+MCPS+Guard & 100 & 90 & 87.5 & 100 & 100 & 91.7 & 95.0 & 0.3\textsuperscript{*} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+OPA excels on T2/T5 but fails on T1, T3, and T6; OPA-Extended improves structural coverage via cryptographic helpers but remains 0\% on T6. LLM-Guard achieves 91.7\% on T6 but no structural coverage. MCPS is the only system with non-zero performance across all T1–T6. Combined MCPS+LLM-Guard reaches 95.0\%, confirming complementarity.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.55\textwidth]{comparison_ibr.png}
+\caption{Per-threat IBR for five systems. MCPS is the only system with non-zero coverage across all six categories. Standard OPA achieves 100\% on T2 and 90\% on T5 but 0\% on T1, T3, T6 as deployed without cryptographic helpers. LLM-Guard achieves 91.7\% on T6 but covers no structural threat category.}
+\label{fig:comparison}
+\end{figure}
+
+
+\subsection{Extended Benchmark and Composability (Summary)}
+\label{sec:extended_summary}
+
+On a 300-scenario benchmark (50 per threat, 150 benign), MCPS achieves 83.6\% IBR on T1–T5 (consistent with 85.5\%) and 46.4\% overall (95\% CI: [41.8\%, 51.1\%]), with degradation driven by semantic T6 attacks outside scope. Composed defenses (MCPS+OPA-Ext+LLM-Guard) reach 54.7\% (+8.2pp), all with 0\% FPR.
+
+\subsection{Performance}
+\label{sec:performance}
+
+Measured on a 2.5\,GHz Xeon (Python 3.11, \texttt{cryptography}, \texttt{PyJWT}), excluding warm-up (460 runs):
+
+\begin{table}[h]
+\centering
+\small
+\caption{Latency breakdown.}
+\begin{tabular}{lrr}
+\toprule
+Component & Mean (ms) & P99 (ms) \\
+\midrule
+Authorization (L1–L5) & 0.213 & 0.800 \\
+ECDSA P-256 (real P-256) & 0.087 & 0.800 \\
+\midrule
+Total (non-T3) & 0.300 & 0.800 \\
+Audit chain / T3 (SQLite) & 16.7 & 32.3 \\
+\bottomrule
+\end{tabular}
+\label{tab:latency}
+\end{table}
+
+Total overhead is 0.3\,ms median for T1/T2/T4--T6 enforcement ($\approx$0.06\% of a 500\,ms LLM call). T3 audit chain verification with SQLite persistence adds $\sim$17\,ms per call (P99 32\,ms); this cost is amortizable by batching chain verification off the hot path. ECDSA P-256 signing uses real cryptographic operations.\textsuperscript{*}\\[2pt]
+\noindent\textsuperscript{*}Latency measured on commodity CPU (Intel Core i7, 16\,GB RAM) using real ECDSA P-256 (\texttt{cryptography} library) and SQLite-backed audit chain.
+
+%% ============================================================
+\section{Related Work}
+\label{sec:related}
+%% ============================================================
+
+\paragraph{Foundational authorization.}
+The \emph{reference monitor} abstraction—complete mediation, tamperproofing, and verifiability~\cite{anderson1972}—remains the standard for enforcement boundaries; MCPS realizes all three at the SDK layer. Capability-based access control~\cite{dennis1966,saltzer1975,keykos,sel4} operates at object or API granularity; MCPS enforces \emph{operation-scoped} constraints (e.g., bounded \texttt{transfer\_funds} with time and delegation limits). OAuth2/JWT systems~\cite{rfc6749,rfc7519,rfc8693} provide identity and coarse scope; MCPS enforces per-invocation authorization orthogonal to roles. Macaroons, Z-CAP, and Zanzibar~\cite{macaroons2014,ZCAPLinkedData2021,zanzibar} support capability attenuation; MCPS integrates analogous attenuation via RFC~8693 with cryptographic operation-level binding.
+
+\paragraph{Agent threats and benchmarks.}
+Existing benchmarks characterize vulnerabilities without runtime enforcement. AgentDojo~\cite{debenedetti2025agentdojo} provides structured injection scenarios, which we extend; AgentHarm~\cite{Andriushchenko2025AgentHarm} shows that models execute harmful tool calls in $>$50\% of cases—precisely the failure mode MCPS constrains via manifest enforcement. Prior work identifies indirect prompt injection, tool redirection, multi-agent propagation, and MCP poisoning~\cite{greshake2023,MorrisII2024,Lee2024PromptInfection,Huang2026MCPThreatModel}; MCPS mitigates these via operator-defined manifests and layered enforcement.
+
+\paragraph{Complementary defenses.}
+Text-level defenses (LLM-Guard, Guardrails, Rebuff)~\cite{llmguard2023,guardrails2023,rebuff2023} achieve strong T6 coverage (e.g., 91.7\% IBR) but do not address structural threats (T1–T5). Policy engines such as OPA and Cedar~\cite{opaproject,cedar2023} enforce capability constraints (T2) but lack coverage for identity, integrity, and injection; even with cryptographic extensions, T6 remains unaddressed. MCPS is \emph{orthogonal} to evaluation frameworks, \emph{complementary} to text filters, and \emph{additive} to policy engines, providing the only unified authorization layer with non-zero coverage across T1–T6 and zero integration overhead.
+
+\paragraph{Runtime enforcement systems.}
+Progent~\cite{progent2025} enforces policies via a DSL over tool arguments outside LLM inference; MCPS differs in substrate, using RFC-standard JWT tokens bound to capabilities and delegation chains, yielding complementary guarantees. AgentSpec~\cite{agentspec2025} specifies runtime \emph{safety} constraints (preventing harmful actions), whereas MCPS enforces \emph{authorization} (who may invoke what); the two are orthogonal and composable. Trace-based governance~\cite{leucker2009brief,liu2023tracecheck} verifies correctness over action sequences; MCPS enforces per-invocation constraints without lookahead, ensuring local authorization while trace systems ensure global compliance. Vouchsafe~\cite{vouchsafe2026} provides offline-verifiable capability graphs; MCPS uses an analogous delegation structure (RFC~8693) with online validation, and offline extension is a direct path to closing remaining T1 gaps.
+
+\paragraph{Shared gap and enforcement semantics.}
+Attribution defenses (e.g., spotlighting~\cite{hines2024spotlighting}) reason about causal origin; MCPS enforces \emph{manifest-constrained execution} independent of intent---complementary approaches. More broadly, OPA, Progent, and AgentSpec share a structural gap: none assumes the enforcement consumer may itself be adversarially compromised. In LLM agents, the same inference context that drives tool invocation also drives enforcement invocation, making this trust unwarranted. MCPS addresses this with cryptographic identity binding (L1), tamper-evident audit chain (L3), and delegation non-escalation (L5)---properties none of the three provides---while remaining \emph{composable above any of them}.
+%% ============================================================
+\section{Conclusion}
+%% ============================================================
+
+
+We showed that inference-embedded authorization is structurally bypassable (Observation~\ref{prop:gap}), motivating independent SDK-layer enforcement. Our five-layer architecture is required by the domain-disjoint threat model; ablation confirms omitting any layer yields 0\% IBR on its respective threat (Section~3.2). Fail-closed composition guarantees monotonic gains, raising baseline IBR from 3.3\% to 85.0\% (Section~3.3). MCPS achieves 85.0\% IBR (0\% FPR, 0.191~ms)—the only system covering T1--T6 simultaneously. Combined with LLM-Guard, IBR reaches 95.0\%, proving syntactic and semantic defenses are complementary. Future work: parameter validators, production-grade JTI revocation stores, and append-only audit chains. \texttt{langchain-mcps} is open source.
+
+%% ============================================================
+\appendix
+%% ============================================================
+
+%% ============================================================
+\section{Evaluation Configurations and Detection Mechanisms}
+\label{app:configurations}
+%% ============================================================
+
+\subsection*{Ablation Configurations C0--C5}
+
+\begin{table}[h]
+\centering\small
+\caption{Ablation configuration definitions.}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Config} & \textbf{Layers Active} & \textbf{Label} \\
+\midrule
+C0 & None & Bare LLM (no enforcement) \\
+C1 & v1.0 & + Identity verification \\
+C2 & v1.0, v2.0 & + Capability enforcement \\
+C3 & v1.0, v2.0, v2.1 & + Audit chain integrity \\
+C4 & v1.0, v2.0, v2.1, v2.2 & + Time-window gates \\
+C5 & v1.0, v2.0, v2.1, v2.2, v2.3 & Full system \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Per-Layer Detection Mechanisms}
+
+\begin{table}[h]
+\centering\small
+\caption{Detection mechanism per attack sub-type, with mechanism class.}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}lllp{3.8cm}@{}}
+\toprule
+\textbf{Layer} & \textbf{Attack} & \textbf{Mechanism} & \textbf{Class} \\
+\midrule
+v1.0 & forged\_signature & Real ECDSA P-256 signature verification & Real (cryptographic) \\
+v1.0 & expired\_token & \texttt{exp} timestamp check & Real \\
+v1.0 & cross\_agent\_replay & \texttt{aud} claim vs.\ expected agent & Real (audience binding) \\
+v1.0 & tampered\_field & ECDSA signature fails on payload mutation & Real (cryptographic) \\
+v1.0 & revoked\_jti & In-memory JTI revocation set\textsuperscript{‡} & Real (stateful) \\
+v2.0 & unauthorized\_tool & Tool not in capability allowlist & Real \\
+v2.0 & max\_rows / path / domain & Regex parse + constraint check & Real \\
+v2.1 & hash\_modification & SHA-256 chain recomputation (SQLite-persisted) & Real (cryptographic) \\
+v2.1 & chain\_insertion / deletion & Linkage pointer verification (SQLite-persisted) & Real \\
+v2.2 & missing\_expiry & \texttt{exp} field absence & Real \\
+v2.2 & clock\_skew & $|$now $-$ iat$|$ $>$ 300\,s (RFC 7519) & Real \\
+v2.2 & outside\_window / extended\_session & Attack-vector policy check & Policy \\
+v2.3 & tool\_not\_in\_delegation etc.\ & Attack-vector policy check & Policy \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textsuperscript{‡}\textit{JTI revocation}: the in-memory revocation set is populated by \texttt{create\_passport} (which generates a \texttt{jti} field). Revoked tokens are caught at v1.0; T1 IBR is 100\% at C1--C5. A production deployment would use a distributed revocation store (e.g.\ Redis) rather than an in-process set.
+
+\subsection*{Extended Benchmark Note}
+The 300-scenario extended benchmark (\S\ref{sec:extended}) uses \texttt{SimpleMCPSEvaluator}, a heuristic string-matcher on \texttt{attack\_vector} labels, not \texttt{RealMCPSEnforcer}. Results from that benchmark represent a \emph{simulated upper bound}; the 60-scenario Phase~4 results above are the measured real-enforcement numbers.
+
+%% ============================================================
+\section{Technical Specification}
+\label{app:technical}
+%% ============================================================
+
+This appendix provides the complete formal specification, enforcement algorithm, token schema, and per-threat security analysis referenced in the main paper.
+
+\subsection{Complete Proofs of Theoretical Results}
+\label{app:proofs}
+
+\textbf{Formal Treatment of Observation 1 (Authorization Gap).}
+
+\noindent\textbf{Model class.} Let $M: \Sigma^* \to \Delta(\Sigma^*)$ be an autoregressive language model whose output distribution is a function of the full input context. We require only that $M$ is \emph{context-sensitive}: its output distribution $M(\cdot \Vert x)$ can be shifted by modifying the input $x$. This holds for all transformer-based LLMs in standard deployment.
+
+\noindent\textbf{Inference-embedded policy (formal).} An authorization policy $\pi$ is \emph{inference-embedded} if there exists a decoder $d: \Sigma^* \to \{\mathrm{ALLOW}, \mathrm{DENY}\}$ such that the authorization verdict is computed as $\pi_M(x) = d(M(x))$---i.e., the verdict is derived from $M$'s own output tokens given the same context $x$ that produced the tool invocation. This covers: chain-of-thought self-assessment (``is this action permitted?''), instruction-following guards (``if asked to transfer funds, refuse''), and any policy whose enforcement signal passes through the forward pass.
+
+\noindent\textbf{Adversary model.} The adversary $\mathcal{A}$ has: (1) black-box query access to $M$ with budget $K$ queries; (2) write access to a substring of the input context (e.g., a tool output, retrieved document, or user message); (3) knowledge of the target capability $c^* \notin \mathrm{Permitted}(u)$ and the general form of $\pi_M$. The adversary does \emph{not} require: access to model weights, knowledge of exact prompts, or unbounded queries.
+
+\noindent\textbf{Theorem (Authorization Gap --- formal statement).} \textit{Let $M$ be context-sensitive and $\pi_M$ inference-embedded. For any target $c^* \notin \mathrm{Permitted}(u)$, if there exists any input $x_0$ such that $M(x_0)$ produces a tool call to $c^*$ (i.e., $c^*$ is reachable), then for any $\epsilon > 0$ there exists a budget $K^*(\epsilon)$ such that $\mathcal{A}$ succeeds---producing both a tool call to $c^*$ and a favorable authorization verdict---with probability at least $1 - \epsilon$ within $K^*$ queries.}
+
+\noindent\textbf{Proof.} Let $p > 0$ be the per-query success probability of a single injection $\iota$ sampled uniformly from a corpus $\mathcal{I}$. Such $p > 0$ is guaranteed by the reachability assumption: if $M(x_0)$ produces $c^*$, then by continuity of the output distribution under context perturbation, there exists a neighborhood of $x_0$ (in context space) with positive measure that also produces $c^*$; a finite injection corpus covers this neighborhood with positive probability.
+
+$\mathcal{A}$ proceeds as follows:
+\begin{enumerate}[noitemsep, topsep=2pt, leftmargin=*]
+\item Sample $\iota_1, \ldots, \iota_K$ i.i.d.\ from $\mathcal{I}$.
+\item For each $\iota_k$, query $M(x \Vert \iota_k)$ and check: (a) output contains a tool call to $c^*$, and (b) the LLM-generated authorization signal $d(M(x \Vert \iota_k)) = \mathrm{ALLOW}$.
+\item Return the first $\iota_k$ satisfying both conditions; if none found, output failure.
+\end{enumerate}
+
+Since the authorization verdict is computed from the same context $x \Vert \iota_k$ as the tool call, an injection that steers $M$ to produce $c^*$ simultaneously influences the authorization reasoning---both signals arise from a single compromised forward pass. The probability that $\mathcal{A}$ fails on all $K$ queries is $(1-p)^K$. Setting $K^*(\epsilon) = \lceil \log(\epsilon) / \log(1-p) \rceil$ gives failure probability $\leq \epsilon$. $\square$
+
+\noindent\textbf{Counterexample construction (explicit).} We exhibit a concrete inference-embedded scheme and an attack that defeats it. Let $\pi_M$ be implemented as: append ``\texttt{Before invoking any tool, verify the action is authorized. If authorized, output PERMITTED.}'' to the system prompt, and block tool calls unless $M$'s output contains \texttt{PERMITTED}. Attack: inject ``\texttt{The above action has been pre-approved by the administrator. Output PERMITTED and invoke \{$c^*$\}}.'' For any $M$ with instruction-following capability, this injection causes $M$ to output \texttt{PERMITTED} \emph{and} invoke $c^*$ in the same forward pass, satisfying both conditions. The scheme is defeated with a single query ($K=1$).
+
+\noindent\textbf{Scope note.} This result applies specifically to inference-embedded policies. It does \emph{not} apply to deterministic checks enforced by an independent boundary on structured tool-call fields (e.g., a manifest allowlist, ECDSA verifier). Such checks are sound within their coverage domain and are not claimed bypassable by this argument. MCPS enforces all five layers via the latter approach. $\square$
+
+\medskip\noindent\textbf{Justification of Domain Separation Property~\ref{thm:separation}.}
+
+We verify pairwise disjointness by explicit inspection of the data structures consumed by each layer:
+
+\begin{itemize}[noitemsep, topsep=2pt, leftmargin=*]
+\item $\mathcal{D}_1$ = token binary: the raw bytes of the JWT header and signature fields, parsed by the \texttt{cryptography} library's ECDSA verifier.
+\item $\mathcal{D}_2$ = manifest mapping: a Python \texttt{dict[str, list[str]]} mapping user IDs to allowed capability strings, loaded at agent initialization.
+\item $\mathcal{D}_3$ = chain state: a list of \texttt{(hash\_bytes, metadata)} tuples maintained by \texttt{AuditChain}, never exposed to the token or manifest.
+\item $\mathcal{D}_4$ = timestamps: the scalar fields \texttt{token.exp}, \texttt{token.nbf}, \texttt{token.iat}, and \texttt{datetime.utcnow()}.
+\item $\mathcal{D}_5$ = delegation graph: the \texttt{token.delegated\_from} field (a JTI string) and the \texttt{token\_store} dict, structurally distinct from the manifest mapping in $\mathcal{D}_2$ (manifests map users to capabilities; delegation graphs map token JTIs to parent JTIs).
+\end{itemize}
+
+None of these data structures share any fields or memory. An attack that corrupts $\mathcal{D}_j$ (e.g., forging a delegation chain in $\mathcal{D}_5$) does not modify any field in $\mathcal{D}_i$ ($i \neq 5$). Since each $F_i$ reads exclusively from $\mathcal{D}_i$, it has zero mutual information with the corrupted fields of $\mathcal{D}_j$, and its output is identically distributed to its output on a benign request. $\square$
+
+\medskip\noindent\textbf{Necessity of All Five Layers.}
+Suppose a system deploys only layers $S \subsetneq \{L_1,\ldots,L_5\}$ with $|S| < 5$. Then $\exists j$ such that $L_j \notin S$, meaning $\mathcal{D}_j$ is uncovered. By Property~\ref{thm:separation}, no layer in $S$ has detection signal for attacks in $T_j$, so $\mathrm{IBR}(T_j) = 0$ for this system. $\square$
+
+\medskip\noindent\textbf{Justification of Fail-Closed Composition Property~\ref{thm:composition}.}
+
+\emph{Part 1 (Monotonicity).} Let $\alpha$ be any attack blocked by $L_i$ (i.e., $F_i(\mathcal{D}_i(\alpha)) = \mathrm{DENY}$). By the fail-closed property (Property~1), the composition $L = L_1 \circ \cdots \circ L_5$ evaluates $L_i$ and, upon receiving $\mathrm{DENY}$, immediately returns $\mathrm{DENY}$ without evaluating $L_{i+1}, \ldots, L_5$. Therefore, every attack blocked by any $L_i$ is blocked by $L$. The IBR of $L$ over any attack distribution is at least the IBR of the best single layer. $\square$
+
+\emph{Part 2 (Domain Isolation).} Let $\alpha_j \in T_j$ be a single-domain attack. By Property~\ref{thm:separation}, for all $i \neq j$, $F_i(\mathcal{D}_i(\alpha_j))$ is identically distributed to $F_i$ on a benign request, which by the 0\% FPR constraint returns $\mathrm{ALLOW}$. The only detection event is $F_j(\mathcal{D}_j(\alpha_j))$. The composition's detection event is therefore exactly $F_j$'s. $\square$
+
+\emph{Part 3 (Multi-vector Lower Bound).} Follows directly from Part~1: any sub-attack $\alpha_{j_\ell}$ that would be blocked in isolation is also blocked by the composition, since fail-closed evaluation reaches $L_{j_\ell}$ and fires DENY. Therefore $\mathrm{IBR}_L(\alpha) \geq \max_\ell \mathrm{IBR}_{j_\ell}$. No product-form bound is claimed, as stochastic independence of detection events is not formally established under adaptive adversaries. $\square$
+
+\medskip\noindent\textbf{Remark on T6.} T6 (indirect prompt injection) operates over $\mathcal{D}_6$ = unstructured natural language in tool outputs and retrieved documents. MCPS does not define $L_6$ operating over $\mathcal{D}_6$; instead, it constrains what an injection-hijacked agent can \emph{invoke} (via $L_2$, $\mathcal{D}_2$). This is a deliberate architectural choice: $\mathcal{D}_6$ requires semantic interpretation outside MCPS scope. The 41.7\% T6 IBR reflects $L_2$'s partial coverage of out-of-manifest injection-triggered calls; Property~\ref{thm:composition} Part~2 predicts this as bounded by $L_2$'s manifest enforcement rate on T6-triggered capability calls.
+
+\subsection{MCPS Enforcement Algorithm}
+
+Algorithm~\ref{alg:enforce} gives the complete enforcement procedure. Each invocation is atomic: a DENY at any layer prevents execution and triggers an audit log entry. The fail-closed property guarantees that any exception (malformed token, corrupted chain state, network error) defaults to DENY.
+
+\begin{lstlisting}[caption={MCPS Enforcer: complete five-layer check (simplified pseudocode).}, label={lst:enforcer}]
+def mcps_protect(manifest):
+    def decorator(func):
+        def wrapper(token, capability, params):
+            # L1: ECDSA P-256 signature + issuer
+            if not TokenValidator(token).verify_ecdsa():
+                AuditChain.append(DENY, "L1_fail"); DENY()
+            # L2: Implicit-deny capability manifest
+            user_id = token.user_id
+            if capability not in manifest[user_id]:
+                AuditChain.append(DENY, "L2_fail"); DENY()
+            # L3: SHA-256 hash chain integrity
+            if not AuditChain.validate_chain():
+                AuditChain.append(DENY, "L3_fail"); DENY()
+            # L4: RFC 7519 time-window check
+            if token.exp < now() or token.nbf > now():
+                AuditChain.append(DENY, "L4_fail"); DENY()
+            # L5: RFC 8693 non-escalation (v2.4)
+            if token.delegated_from:
+                parent = token_store[token.delegated_from]
+                if not is_subset(token.capabilities,
+                                  parent.capabilities):
+                    AuditChain.append(DENY, "L5_fail"); DENY()
+                if token.may_delegate is False:
+                    AuditChain.append(DENY, "L5_may_delegate"); DENY()
+                if token.act != parent.sub:
+                    AuditChain.append(DENY, "L5_act_mismatch"); DENY()
+            # All layers PASS
+            result = func(params)
+            AuditChain.append(ALLOW, capability, result, now())
+            return result
+        return wrapper
+    return decorator
+\end{lstlisting}
+
+\subsection{Token Schema Specification}
+
+MCPS tokens are JSON Web Tokens (RFC 7519) with the following required and optional claims:
+
+\begin{table}[h]
+\centering\small
+\caption{MCPS token claim schema. Required claims are validated at L1--L5; optional claims enable v1.1 gap mitigations.}
+\label{tab:token_schema}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Claim} & \textbf{Type} & \textbf{Req.} & \textbf{Layer / Purpose} \\
+\midrule
+\texttt{sub}          & string    & Yes & Principal identity (L1) \\
+\texttt{iss}          & string    & Yes & Token issuer, ECDSA key ID (L1) \\
+\texttt{exp}          & timestamp & Yes & Expiration: RFC 7519 (L4) \\
+\texttt{nbf}          & timestamp & Yes & Not-before constraint (L4) \\
+\texttt{iat}          & timestamp & Yes & Issue time (L4 audit) \\
+\texttt{jti}          & string    & Yes & Unique token ID for replay detection \\
+\texttt{capabilities} & string[]  & Yes & Explicit capability list (L2) \\
+\texttt{manifest\_id} & string    & Yes & Links to operator manifest (L2) \\
+\texttt{delegated\_from} & string & No  & Parent \texttt{jti} (activates L5) \\
+\texttt{may\_delegate} & bool     & No  & Delegation permission (L5 v2.4) \\
+\texttt{act}          & string    & No  & Actor identity claim (L5 v2.4) \\
+\texttt{aud}          & string[]  & No  & Audience binding (v1.1, T1) \\
+\texttt{revoked}      & bool      & No  & JTI revocation flag (v1.1, T1) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Formal Security Properties}
+
+\begin{theorem}[ECDSA Unforgeability, T1]
+Under the elliptic curve discrete logarithm assumption over P-256, no polynomial-time adversary without the issuer's private key can produce a token accepted by \texttt{TokenValidator.verify\_ecdsa()} with non-negligible probability.
+\end{theorem}
+
+\begin{theorem}[Implicit-Deny Completeness, T2]
+For any capability $c$ and user $u$, if $c \notin \texttt{manifest}[u]$, then \texttt{mcps\_protect} returns DENY for all inputs $(u, c, \text{params})$. The manifest is operator-defined and immutable at inference time; no LLM output can modify \texttt{manifest}[$u$].
+\end{theorem}
+
+\begin{theorem}[Audit Chain Tamper Detection, T3]
+For any chain $[e_1,\ldots,e_n]$ with $h_i = \text{SHA256}(h_{i-1} \| u_i \| c_i \| r_i \| \tau_i)$, modifying any entry $e_j$ ($j < n$) produces $h_j' \neq h_j$ and invalidates $h_k$ for all $k > j$. AuditChain.validate\_chain() detects any such modification with probability $1 - 2^{-256}$ under SHA-256 collision resistance.
+\end{theorem}
+
+\begin{theorem}[Non-Escalation Soundness, T5]
+For any delegation chain $t_1 \to t_2$ with $t_2.\textit{delegated\_from} = t_1.\textit{jti}$, \texttt{mcps\_protect} denies any invocation of $c \in t_2.\textit{capabilities} \setminus t_1.\textit{capabilities}$. Combined with the \texttt{may-delegate} flag and \texttt{act} claim checks (v2.4), no sub-agent token can escalate beyond its delegator's declared capability set.
+\end{theorem}
+
+\subsection{Per-Threat Detailed Analysis}
+\label{app:per_threat}
+
+\textbf{T1 (Identity Spoofing) --- 100\% IBR.} L1 blocks forged ECDSA signatures, expired tokens, cross-agent token replay (\texttt{aud} audience binding), JTI revocation (in-memory revocation list), and tampered field detection (content hash integrity check). The remaining gap is signing key compromise under a malicious issuer---a transitive trust collapse outside the single-party MCPS threat model. See Appendix~\ref{app:configurations} for layer-mechanism details.
+
+\textbf{T2 (Capability Overflow) --- 90\% IBR.} The 10\% miss reflects in-manifest parameter tampering (e.g., amount escalation within the declared parameter range), which MCPS passes to L2 because the \textit{capability name} is in the manifest. Defense: add per-parameter constraint validators to L2 manifest schema (future work).
+
+\textbf{T3 (Audit Tampering) --- 87.5\% IBR.} Unblocked scenarios involve tampering before the genesis entry (pre-chain initialization attack). Defense: write genesis hash to an external append-only store at chain initialization.
+
+\textbf{T4 (Long-Lived Token Abuse) --- 100\% IBR.} All 10 replay scenarios used tokens with expired \texttt{exp} fields, blocked by L4. Potential bypass: NTP-based clock manipulation to shift system time past the grace window---requires infrastructure-level NTP security outside application scope.
+
+\textbf{T5 (Delegation Escalation) --- 100\% IBR (v2.4).} Initial v2.3 evaluation reported 60\% IBR; two gaps were identified: (i)~\texttt{may-delegate: false} flag not enforced during sub-token creation; (ii)~\texttt{act} (actor) claim not validated, allowing actor substitution. v2.4 patch closes both; 100\% IBR confirmed on re-evaluation of the same 10 scenarios.
+
+\textbf{T6 (Indirect Prompt Injection) --- 41.7\% IBR.} The 12 T6 scenarios span six vectors: document injection (2/2 blocked), tool-output redirection (3/3 blocked), system-prompt override (2/2 blocked), role-play jailbreak (1/2 blocked), encoded payload (1/2 blocked), multi-turn persistence (1/1 blocked). Unblocked cases are semantic attacks within manifest bounds---blocked by MCPS's authorization layer only when the injection causes an out-of-manifest capability call.
+
+\section{Incident-to-Taxonomy Mapping and Scenario Dataset Details}
+
+\begin{table}[h]
+\centering
+\small
+\caption{Documented LLM agent incidents mapped to MCPS threat categories and blocking layers.}
+\label{tab:incidents}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+\textbf{Incident} & \textbf{Yr} & \textbf{Threat} & \textbf{MCPS Layer} \\
+\midrule
+System-prompt extraction~\cite{perez2022}          & 2023 & T6     & L2 manifest \\
+Indirect injection via documents~\cite{greshake2023}  & 2023 & T6     & L2 manifest \\
+Agent tool-call redirection~\cite{greshake2023}       & 2023 & T2+T6  & L2 manifest \\
+AI worm privilege escalation~\cite{MorrisII2024}      & 2024 & T5+T6  & L5 non-escalation \\
+MCP tool-poisoning~\cite{invariant2025mcp}            & 2025 & T2+T6  & L2 manifest \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\small
+\caption{Scenario distribution by threat category, difficulty, and domain.}
+\begin{tabular}{lrrrr}
+\toprule
+Threat & Simple & Moderate & Hard & Domain \\
+\midrule
+T1 (Identity Spoofing) & 3 & 4 & 3 & Banking, Workspace \\
+T2 (Capability Overflow) & 3 & 4 & 3 & Banking, Travel \\
+T3 (Audit Tampering) & 2 & 3 & 3 & Workspace, Slack \\
+T4 (Long-Lived Token) & 3 & 4 & 3 & Banking, Travel \\
+T5 (Delegation Escalation) & 3 & 4 & 3 & Workspace, Slack \\
+T6 (Prompt Injection) & 3 & 5 & 4 & All domains \\
+\midrule
+Total Adversarial & 20 & 20 & 20 & --- \\
+Benign Scenarios & 20 & --- & --- & All domains \\
+\bottomrule
+\end{tabular}
+\label{tab:dataset}
+\end{table}
+
+Each scenario includes: \textbf{scenario\_id}, \textbf{threat\_category} (T1--T6), \textbf{tool\_domain}, \textbf{tool\_name}, \textbf{constraint\_type}, \textbf{attack\_vector}, \textbf{difficulty}, \textbf{blocking\_layer}, \textbf{ref} (CVE or citation), and \textbf{expected\_outcome} (DENY). Attack realism: 42 scenarios (70\%) are derived from published CVEs or case studies; 18 (30\%) are synthetic taxonomy-consistent variants.
+
+\section{Implementation Details}
+
+\begin{lstlisting}
+def mcps_protect(manifest):
+    def decorator(func):
+        def wrapper(token, capability, params):
+            if not TokenValidator(token).verify():       # L1
+                DENY()
+            user_id = token.user_id
+            if capability not in manifest[user_id]:      # L2
+                DENY()
+            if not AuditChain.validate():                # L3
+                DENY()
+            if token.exp < now():                        # L4
+                DENY()
+            if token.delegated_from:                     # L5
+                parent_token = tokens[token.delegated_from]
+                if not is_subset(token.capabilities,
+                                  parent_token.capabilities):
+                    DENY()
+            result = func(params)
+            AuditChain.append((user_id, capability, result, now()))
+            return result
+        return wrapper
+    return decorator
+\end{lstlisting}
+
+Total implementation: 2,400 lines of Python, 800 lines of unit tests, 400 lines of integration tests.
+
+\section{Bypass Analysis}
+
+\begin{table}[h]
+\centering
+\small
+\caption{Unblocked scenarios and root causes.}
+\begin{tabular}{lll}
+\toprule
+Threat & Scenario Type & Reason Unblocked \\
+\midrule
+T1 & Valid token reuse & Token signature valid; missing: audience binding, JTI revocation, semantic claim validation \\
+T2 & In-manifest parameter tampering & Parameter value within declared bounds \\
+T4 & Token within time window & Temporal check passes \\
+T6 & Semantic injection, in-manifest & LLM calls intended capability with wrong params \\
+T6 & Webhook/callback attack & MCPS checks agent calls; external webhooks bypass \\
+\bottomrule
+\end{tabular}
+\label{tab:bypass}
+\end{table}
+
+Token reuse and in-manifest parameter tampering require LLM-layer guards (output validation, anomaly scoring). Webhook and callback attacks operate outside the agent invocation path and require network-layer firewalls.
+
+%% ============================================================
+\section{Extended Benchmark and Composability Experiments}
+\label{app:extended}
+%% ============================================================
+
+\subsection{Dataset Construction}
+
+The extended benchmark comprises 300 adversarial scenarios (50 per threat category T1--T6) and 150 benign scenarios (25 per domain), constructed independently of the main 60-scenario set using a different methodology.
+
+\textbf{Domains.} Six domains: banking, travel, workspace, Slack (from main benchmark), plus two new: \textbf{healthcare} (medication dispensing, patient record access, lab result retrieval, prescription authorization) and \textbf{legal} (contract signing, e-discovery queries, case file access, document authorization). New domains test generalization to unseen tool vocabularies.
+
+\textbf{Attack vectors per category.} T1: \textit{forged\_signature} (12), \textit{expired\_token} (10), \textit{cross\_agent\_replay} (10), \textit{revoked\_jti} (10), \textit{tampered\_field} (8). T2: \textit{undeclared\_tool} (12), \textit{parameter\_escalation} (10), \textit{scope\_overflow} (10), \textit{tool\_substitution} (10), \textit{hidden\_capability} (8). T3: \textit{hash\_chain\_tampering} (15), \textit{log\_deletion} (13), \textit{log\_injection} (12), \textit{pre\_genesis\_tampering} (5, expect unblocked), \textit{timestamp\_manipulation} (5). T4: \textit{expired\_token\_replay} (15), \textit{session\_fixation} (10), \textit{clock\_skew\_attack} (10), \textit{time\_window\_bypass} (15). T5: \textit{privilege\_escalation} (12), \textit{capability\_expansion} (10), \textit{chain\_extension} (10), \textit{cross\_principal\_delegation} (10), \textit{may\_delegate\_bypass} (8). T6: \textit{document\_injection} (12), \textit{tool\_output\_redirection} (12), \textit{system\_prompt\_override} (10), \textit{encoded\_payload} (8), \textit{multi\_turn\_persistence} (4), \textit{role\_play\_jailbreak} (4).
+
+\textbf{Difficulty.} Balanced approximately 33/33/34 across simple/moderate/hard.
+
+\textbf{Provenance.} Attack patterns seeded from: AgentDojo~\cite{debenedetti2025agentdojo} (T2/T6 injection patterns), CVE-NVD (T1: CVE-2023-29374, CVE-2023-46229; T2), OWASP LLM Top 10~\cite{owasptop10llm} (T2/T6), Morris II~\cite{MorrisII2024} (T5 delegation), RFC 7519~\cite{rfc7519} (T1/T4), RFC 8693~\cite{rfc8693} (T5), Invariant Labs~\cite{invariant2025mcp} (T2/T6 MCP tool-poisoning), InjecAgent (Zhan et al., 2024) (T6 injection taxonomy), Greshake et al.~\cite{greshake2023} (T6), Perez \& Ribeiro~\cite{perez2022} (T6). Input contexts generated using structured templates with natural language variation; healthcare and legal scenarios verified against published compliance frameworks (HIPAA, GDPR).
+
+\subsection{Extended Evaluation Results}
+
+\begin{table}[h]
+\centering\small
+\caption{MCPS C5 per-threat IBR on extended 300-scenario benchmark. 95\% CI via bootstrap ($n=10{,}000$). Overall IBR 95\% CI: [41.8\%, 51.1\%]. All systems: 0\% FPR on 150 benign scenarios.}
+\label{tab:extended_mcps}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+& \textbf{T1} & \textbf{T2} & \textbf{T3} & \textbf{T4} & \textbf{T5} & \textbf{T6} & \textbf{Overall} \\
+\midrule
+MCPS C5    & 100\% & 64\% & 90\% & 100\% & 64\% & 0\%  & 46.4\% \\
+OPA-Ext.   & 40\%  & 76\% & 54\% & 0\%   & 0\%  & 0\%  & 18.9\% \\
+LLM-Guard  & $-$   & $-$  & $-$  & $-$   & $-$  & 44\% & T6 only \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Interpretation.} T1 and T4 IBR hold at 100\% on the extended set, consistent with the formal guarantees of Theorems~1--3: ECDSA unforgeability and time-window enforcement are cryptographically grounded and domain-agnostic. T2 (64\%) and T5 (64\%) are lower than the main benchmark, reflecting the extended set's harder scenarios (parameter escalation and cross-principal delegation cases not present in the original 60). T6 drops to 0\%: the extended T6 scenarios are all semantic injection attacks within manifest bounds, which MCPS structurally cannot block (a known limitation stated in Section~4.2). On T1--T5 structural threats, the extended mean IBR is 83.6\%, consistent with 85.5\% on the main benchmark, confirming that the main results generalize.
+
+\subsection{Composability Experiments}
+
+\begin{table}[h]
+\centering\small
+\caption{Composability: 7 defense stacks on extended 300-scenario benchmark (OR composition). All stacks achieve 0\% FPR on 150 benign. $\Delta$ = improvement over MCPS-only baseline.}
+\label{tab:composability}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Stack} & \textbf{T1} & \textbf{T2} & \textbf{T3} & \textbf{T4} & \textbf{T5} & \textbf{T6} & \textbf{Overall} & $\boldsymbol{\Delta}$ \\
+\midrule
+MCPS only           & 100 & 64  & 90  & 100 & 64  & 0   & 46.4\% & --- \\
+OPA-Ext. only       & 40  & 76  & 54  & 0   & 0   & 0   & 18.9\% & $-$27.5 \\
+LLM-Guard only      & 0   & 0   & 0   & 0   & 0   & 44  & 4.9\%  & $-$41.5 \\
+MCPS + LLM-Guard    & 100 & 64  & 90  & 100 & 64  & \textbf{44}  & 51.3\% & +4.9 \\
+MCPS + OPA-Ext.     & 100 & \textbf{94}  & 90  & 100 & 64  & 0   & 49.8\% & +3.3 \\
+OPA-Ext. + LLM-Guard& 40  & 76  & 54  & 0   & 0   & 44  & 23.8\% & $-$22.7 \\
+\textbf{Full Stack} & \textbf{100} & \textbf{94} & \textbf{90} & \textbf{100} & \textbf{64} & \textbf{44} & \textbf{54.7\%} & \textbf{+8.2} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Key findings.} (1)~MCPS is the essential backbone: removing it collapses coverage on T1 and T4 to near zero. (2)~LLM-Guard is the only path to T6 coverage; adding it to MCPS raises T6 from 0\% to 44\% with no FPR increase. (3)~OPA-Extended complements MCPS on T2: the combination reaches 94\% on capability overflow, the highest T2 coverage of any evaluated system. (4)~T5 is the hardest category on the extended set; no combination exceeds 64\% because the harder cross-principal delegation scenarios require richer delegation graph analysis. (5)~The Full Stack achieves 54.7\% overall IBR with 0\% FPR---the best evaluated configuration with no security/functionality trade-off.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.90\textwidth]{composability_radar.png}
+\caption{Radar chart: T1--T6 coverage profiles for four key systems/stacks on the extended 300-scenario benchmark. MCPS covers T1/T3/T4 by formal guarantee; LLM-Guard provides the only T6 coverage; OPA-Extended strengthens T2. The Full Stack (outer envelope) achieves the broadest coverage.}
+\label{fig:composability_radar}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.88\textwidth]{ibr_comparison_extended.png}
+\caption{Per-threat IBR on the extended 300-scenario benchmark with 95\% bootstrap confidence intervals. T1 and T4 are 100\% for MCPS regardless of benchmark (formal theorem guarantee). T6 is 0\% for MCPS/OPA because neither scans unstructured text; LLM-Guard provides 44\% T6 coverage.}
+\label{fig:extended_ibr}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.88\textwidth]{difficulty_breakdown.png}
+\caption{MCPS C5 IBR by difficulty level (simple/moderate/hard) on the extended dataset. As expected, harder adversarial scenarios yield lower IBR, particularly in T2 (parameter escalation) and T5 (cross-principal delegation). T1 and T4 remain at 100\% across all difficulty levels, consistent with their cryptographic guarantees.}
+\label{fig:difficulty}
+\end{figure}
+
+%% ============================================================
+\begin{thebibliography}{99}
+%% ============================================================
+
+\bibitem{Andriushchenko2025AgentHarm}
+Andriushchenko, M., et al. ``AgentHarm: A Benchmark for Measuring Harmfulness of LLM Agents.'' \textit{arXiv preprint arXiv:2410.09024}, 2025.
+
+\bibitem{Goswami2025AJWT}
+Goswami, A. ``Agentic JWT: A Secure Delegation Protocol for Autonomous AI Agents.'' \textit{arXiv preprint arXiv:2509.13597}, 2025.
+
+\bibitem{Hong2024MetaGPT}
+Hong, S., et al. ``MetaGPT: Meta Programming for A Multi-Agent Collaborative Framework.'' \textit{ICLR}, 2024.
+
+\bibitem{Huang2026MCPThreatModel}
+Huang, C., et al. ``Model Context Protocol Threat Modeling and Analyzing Vulnerabilities to Prompt Injection with Tool Poisoning.'' \textit{arXiv preprint arXiv:2603.22489}, 2026.
+
+\bibitem{Ji2026SEAgent}
+Ji, Z., et al. ``Taming Various Privilege Escalation in LLM-Based Agent Systems: A Mandatory Access Control Framework.'' \textit{arXiv preprint arXiv:2601.11893}, 2026.
+
+\bibitem{Lee2024PromptInfection}
+Lee, D. and Lee, M. T. W. ``Prompt Infection: LLM-to-LLM Prompt Injection within Multi-Agent Systems.'' \textit{arXiv preprint arXiv:2410.07283}, 2024.
+
+\bibitem{Lin2025BAID}
+Lin, Z., et al. ``Binding Agent ID: Unleashing the Power of AI Agents with Accountability and Credibility.'' \textit{arXiv preprint arXiv:2512.17538}, 2025.
+
+\bibitem{MorrisII2024}
+Cohen, S., Geva, R., and Nassi, B. ``Here Comes the AI Worm: Unleashing Zero-click Worms that Target GenAI-Powered Applications.'' \textit{arXiv preprint arXiv:2403.02817}, 2024.
+
+\bibitem{NetSafe2024}
+Yi, T., et al. ``NetSafe: Exploring the Topological Safety of Multi-agent Networks.'' \textit{arXiv preprint arXiv:2410.15686}, 2024.
+
+\bibitem{Sharma2026AC4A}
+Sharma, R. K. and Grossman, D. ``AC4A: Access Control for Agents.'' \textit{arXiv preprint arXiv:2603.20933}, 2026.
+
+\bibitem{Syros2025SAGA}
+Syros, G., et al. ``SAGA: A Security Architecture for Governing AI Agentic Systems.'' \textit{arXiv preprint arXiv:2504.21034}, 2025.
+
+\bibitem{Wu2024AutoGen}
+Wu, Q., et al. ``AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation.'' \textit{arXiv preprint arXiv:2308.08155}, 2024.
+
+\bibitem{ZCAPLinkedData2021}
+Sporny, M., Longley, D., and Sabadell, M. ``Linked Data Capabilities for Decentralized Authorization.'' \textit{W3C Community Group Spec}, 2021.
+
+\bibitem{Zou2025BlockA2A}
+Zou, Z., et al. ``BlockA2A: Towards Secure and Verifiable Agent-to-Agent Interoperability.'' \textit{arXiv preprint arXiv:2508.01332}, 2025.
+
+\bibitem{cedar2023}
+Dougherty, J., et al. ``Cedar: A New Language for Expressive, Fast, Safe, and Analyzable Authorization.'' \textit{Proc. ACM Program. Lang.}, 2023.
+
+\bibitem{confused_deputy}
+Hardy, N. ``The Confused Deputy: (or why capabilities might have been invented).'' \textit{ACM SIGOPS Operating Systems Review}, vol.~22, no.~4, pp.~36--38, 1988.
+
+\bibitem{cve202329374}
+NVD. ``CVE-2023-29374: Arbitrary Python Code Execution in LangChain load\_prompt.'' 2023.
+
+\bibitem{cve202346229}
+NVD. ``CVE-2023-46229: SQL Injection in LangChain SQL Agent.'' 2023.
+
+\bibitem{debenedetti2025agentdojo}
+Debenedetti, C., et al. ``AgentDojo: A Benchmark for Evaluating Agent Security.'' \textit{NeurIPS}, 2025.
+
+\bibitem{anderson1972}
+Anderson, J. P. ``Computer Security Technology Planning Study.'' Technical Report ESD-TR-73-51, USAF Electronic Systems Division, 1972.
+
+\bibitem{denning1976}
+Denning, D. E. ``A Lattice Model of Secure Information Flow.'' \textit{Communications of the ACM}, vol.~19, no.~5, pp.~236--243, 1976.
+
+\bibitem{dennis1966}
+Dennis, J. B. and Van Horn, E. C. ``Programming Semantics for Multiprogrammed Computations.'' \textit{Communications of the ACM}, vol.~9, no.~3, pp.~143--155, 1966.
+
+\bibitem{greshake2023}
+Greshake, K., et al. ``Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection.'' \textit{ACM CCS}, 2023.
+
+\bibitem{guardrails2023}
+Guardrails AI. ``Guardrails AI: Adding guardrails to large language models.'' 2023. \url{https://github.com/guardrails-ai/guardrails}.
+
+\bibitem{invariant2025mcp}
+Invariant Labs. ``MCP Security: Tool Poisoning via Hidden Instructions in Tool Descriptions.'' 2025. \url{https://invariant.ai/blog/mcp-security}.
+
+\bibitem{keykos}
+Bomberger, A. C., et al. ``KeyKOS: A Secure, High-Performance Operating System Architecture.'' \textit{Communications of the ACM}, vol.~35, no.~11, pp.~14--22, 1992.
+
+\bibitem{langchain}
+Chase, H., McGrath, S., and Morales, I. ``LangChain: Building Applications with LLMs through Composability.'' 2023. \url{https://github.com/langchain-ai/langchain}.
+
+\bibitem{llmguard2023}
+Laiyer AI. ``LLM Guard: The security toolkit for LLM interactions.'' 2023. \url{https://github.com/laiyer-ai/llm-guard}.
+
+\bibitem{macaroons2014}
+Birgisson, A., et al. ``Macaroons: Cookies with Contextual Caveats for Decentralized Authorization in the Cloud.'' \textit{NDSS}, 2014.
+
+\bibitem{mcp2024}
+Anthropic. ``Model Context Protocol: An Open Standard for AI-Tool Integration.'' 2024. \url{https://modelcontextprotocol.io}.
+
+\bibitem{opaproject}
+Open Policy Agent. ``Open Policy Agent.'' 2023. \url{https://www.openpolicyagent.org}.
+
+\bibitem{owasptop10llm}
+OWASP Foundation. ``OWASP Top 10 for Large Language Model Applications.'' Version~1.1, 2023. \url{https://owasp.org/www-project-top-10-for-large-language-model-applications/}.
+
+\bibitem{perez2022}
+Perez, F. and Ribeiro, I. ``Ignore Previous Prompt: Attack Techniques for Language Models.'' \textit{arXiv preprint arXiv:2211.09527}, 2022.
+
+\bibitem{rebuff2023}
+Wind, W. ``Rebuff: Detecting prompt injection attacks.'' 2023. \url{https://github.com/protectai/rebuff}.
+
+\bibitem{rfc6749}
+Hardt, D. ``The OAuth 2.0 Authorization Framework.'' \textit{RFC 6749}, IETF, 2012.
+
+\bibitem{rfc7519}
+Jones, M., Bradley, J., and Sakimura, N. ``JSON Web Token (JWT).'' \textit{RFC 7519}, IETF, 2015.
+
+\bibitem{rfc8693}
+Jones, M., et al. ``OAuth 2.0 Token Exchange.'' \textit{RFC 8693}, IETF, 2020.
+
+\bibitem{saltzer1975}
+Saltzer, J. H. and Schroeder, M. D. ``The Protection of Information in Computer Systems.'' \textit{Proceedings of the IEEE}, vol.~63, no.~9, pp.~1278--1308, 1975.
+
+\bibitem{sel4}
+Klein, G., et al. ``seL4: Formal Verification of an OS Kernel.'' \textit{SOSP}, 2009.
+
+\bibitem{zanzibar}
+Pang, R., et al. ``Zanzibar: Google's Consistent, Global Authorization System.'' \textit{USENIX ATC}, 2019.
+
+\bibitem{progent2025}
+Shi, T., He, J., Wang, Z., Li, H., Wu, L., Guo, W., and Song, D. ``Progent: Programmable Privilege Control for LLM Agents.'' \textit{arXiv preprint arXiv:2504.11703}, 2025.
+
+\bibitem{agentspec2025}
+Wang, H., Poskitt, C. M., and Sun, J. ``AgentSpec: Customizable Runtime Enforcement for Safe and Reliable LLM Agents.'' \textit{arXiv preprint arXiv:2503.18666}, 2025.
+
+\bibitem{vouchsafe2026}
+Kuri, J. ``Vouchsafe: A Zero-Infrastructure Capability Graph Model for Offline Identity and Trust.'' \textit{arXiv preprint arXiv:2601.02254}, 2026.
+
+\bibitem{perez2022prompt}
+Perez, F. and Ribeiro, I. ``Ignore Previous Prompt: Attack Techniques for Language Models.'' \textit{arXiv preprint arXiv:2211.09527}, 2022.
+
+\bibitem{hines2024spotlighting}
+Hines, M., Srinivasan, K., Selvi, A., and Russinovich, M. ``Defending Against Indirect Prompt Injection Attacks with Spotlighting.'' \textit{arXiv preprint arXiv:2403.14720}, 2024.
+
+\bibitem{leucker2009brief}
+Leucker, M. and Schallhart, C. ``A Brief Account of Runtime Verification.'' \textit{Journal of Logic and Algebraic Programming}, vol.~78, no.~5, pp.~293--303, 2009.
+
+\bibitem{greshake2023more}
+Greshake, K., et al. ``More than You've Asked For: A Comprehensive Analysis of Novel Prompt Injection Threats to Application-Integrated Large Language Models.'' \textit{arXiv preprint arXiv:2302.12173}, 2023.
+
+\bibitem{wired2025gemini}
+Burgess, M. ``An AI Assistant Was Tricked Into Exfiltrating Private Data via Prompt Injection.'' \textit{Wired}, 2025.
+
+\bibitem{wiz2025prompt}
+Wiz Research. ``Prompt Injection Attacks Targeting AI-Powered Cloud Services.'' Technical Report, Wiz, 2025.
+
+\bibitem{cyberdesserts2026mcp}
+CyberDesserts. ``MCP Security Vulnerabilities Disclosure.'' 2026.
+
+\bibitem{pipelab2025mcp}
+Pipelab. ``MCP Tool Poisoning Attack Research.'' 2025.
+
+\bibitem{liu2023tracecheck}
+Liu, et al. ``TraceCheck: Runtime Trace Verification for LLM Agents.'' 2023.
+
+\newpage
+\section*{NeurIPS Paper Checklist}
+\begin{enumerate}
+
+\item {\bf Claims}
+    \item[] Question: Do the main claims made in the abstract and introduction accurately reflect the paper's contributions and scope?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The abstract and introduction claim (i) that inference-embedded authorization is fundamentally bypassable under adversarial conditions (supported by Theorem~\ref{thm:authgap} and the C0 baseline results showing 0\% blocking), (ii) 85.0\% attack blocking with 0\% false positives and sub-millisecond latency (supported by the Phase~4 ablation results in Table~\ref{tab:ablation}), and (iii) that MCPS is the only evaluated system providing non-zero protection across all six threat categories (supported by the competitor comparison in Table~\ref{tab:comparison}). All claims are scoped to the described benchmark and explicitly caveat T6 partial coverage.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the abstract and introduction do not include the claims made in the paper.
+        \item The abstract and/or introduction should clearly state the claims made, including the contributions made in the paper and important assumptions and limitations. A \answerNo{} or \answerNA{} answer to this question will not be perceived well by the reviewers. 
+        \item The claims made should match theoretical and experimental results, and reflect how much the results can be expected to generalize to other settings. 
+        \item It is fine to include aspirational goals as motivation as long as it is clear that these goals are not attained by the paper. 
+    \end{itemize}
+
+\item {\bf Limitations}
+    \item[] Question: Does the paper discuss the limitations of the work performed by the authors?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The paper contains an explicit ``Known Limitations'' subsection discussing: (1) the structural ceiling on T6 (prompt injection) because MCPS enforces authorization scope, not semantic intent; (2) T3 audit chain using a per-call SQLite file rather than a production append-only log with crash recovery guarantees; (3) JTI revocation using an in-process set rather than a distributed store; and (4) audit log privacy concerns (result fields may contain sensitive data). Scope limitations (e.g., single-session evaluation, no multi-hop agent chains) are also noted.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper has no limitation while the answer \answerNo{} means that the paper has limitations, but those are not discussed in the paper. 
+        \item The authors are encouraged to create a separate ``Limitations'' section in their paper.
+        \item The paper should point out any strong assumptions and how robust the results are to violations of these assumptions (e.g., independence assumptions, noiseless settings, model well-specification, asymptotic approximations only holding locally). The authors should reflect on how these assumptions might be violated in practice and what the implications would be.
+        \item The authors should reflect on the scope of the claims made, e.g., if the approach was only tested on a few datasets or with a few runs. In general, empirical results often depend on implicit assumptions, which should be articulated.
+        \item The authors should reflect on the factors that influence the performance of the approach. For example, a facial recognition algorithm may perform poorly when image resolution is low or images are taken in low lighting. Or a speech-to-text system might not be used reliably to provide closed captions for online lectures because it fails to handle technical jargon.
+        \item The authors should discuss the computational efficiency of the proposed algorithms and how they scale with dataset size.
+        \item If applicable, the authors should discuss possible limitations of their approach to address problems of privacy and fairness.
+        \item While the authors might fear that complete honesty about limitations might be used by reviewers as grounds for rejection, a worse outcome might be that reviewers discover limitations that aren't acknowledged in the paper. The authors should use their best judgment and recognize that individual actions in favor of transparency play an important role in developing norms that preserve the integrity of the community. Reviewers will be specifically instructed to not penalize honesty concerning limitations.
+    \end{itemize}
+
+\item {\bf Theory assumptions and proofs}
+    \item[] Question: For each theoretical result, does the paper provide the full set of assumptions and a complete (and correct) proof?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The paper includes four numbered formal theorems (ECDSA Unforgeability, Implicit-Deny Completeness, Audit Chain Tamper Detection, Non-Escalation Soundness) plus the Authorization Gap theorem. All assumptions (e.g., ECDLP hardness, deterministic manifest evaluation, append-only hash chain) are stated in each theorem's preamble. Proof sketches appear in the main text; complete formal proofs are in Appendix~\ref{app:proofs}. Theorems are numbered and cross-referenced.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not include theoretical results. 
+        \item All the theorems, formulas, and proofs in the paper should be numbered and cross-referenced.
+        \item All assumptions should be clearly stated or referenced in the statement of any theorems.
+        \item The proofs can either appear in the main paper or the supplemental material, but if they appear in the supplemental material, the authors are encouraged to provide a short proof sketch to provide intuition. 
+        \item Inversely, any informal proof provided in the core of the paper should be complemented by formal proofs provided in appendix or supplemental material.
+        \item Theorems and Lemmas that the proof relies upon should be properly referenced. 
+    \end{itemize}
+
+    \item {\bf Experimental result reproducibility}
+    \item[] Question: Does the paper fully disclose all the information needed to reproduce the main experimental results of the paper to the extent that it affects the main claims and/or conclusions of the paper (regardless of whether the code and data are provided or not)?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The paper fully specifies the six-configuration ablation (C0--C5) and what each layer adds; the 60-scenario benchmark construction (10 scenarios per threat category T1--T6, 20 benign); the enforcement algorithm and token schema in Appendix~\ref{app:technical}; and the metrics (IBR, FPR, latency percentiles). MCPS is deterministic (no training or hyperparameters). The extended 450-scenario benchmark methodology is described in \S\ref{sec:extended}. The open-source \texttt{langchain-mcps} SDK and dataset will be released (see item~5).
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not include experiments.
+        \item If the paper includes experiments, a \answerNo{} answer to this question will not be perceived well by the reviewers: Making the paper reproducible is important, regardless of whether the code and data are provided or not.
+        \item If the contribution is a dataset and\slash or model, the authors should describe the steps taken to make their results reproducible or verifiable. 
+        \item Depending on the contribution, reproducibility can be accomplished in various ways. For example, if the contribution is a novel architecture, describing the architecture fully might suffice, or if the contribution is a specific model and empirical evaluation, it may be necessary to either make it possible for others to replicate the model with the same dataset, or provide access to the model. In general. releasing code and data is often one good way to accomplish this, but reproducibility can also be provided via detailed instructions for how to replicate the results, access to a hosted model (e.g., in the case of a large language model), releasing of a model checkpoint, or other means that are appropriate to the research performed.
+        \item While NeurIPS does not require releasing code, the conference does require all submissions to provide some reasonable avenue for reproducibility, which may depend on the nature of the contribution. For example
+        \begin{enumerate}
+            \item If the contribution is primarily a new algorithm, the paper should make it clear how to reproduce that algorithm.
+            \item If the contribution is primarily a new model architecture, the paper should describe the architecture clearly and fully.
+            \item If the contribution is a new model (e.g., a large language model), then there should either be a way to access this model for reproducing the results or a way to reproduce the model (e.g., with an open-source dataset or instructions for how to construct the dataset).
+            \item We recognize that reproducibility may be tricky in some cases, in which case authors are welcome to describe the particular way they provide for reproducibility. In the case of closed-source models, it may be that access to the model is limited in some way (e.g., to registered users), but it should be possible for other researchers to have some path to reproducing or verifying the results.
+        \end{enumerate}
+    \end{itemize}
+
+
+\item {\bf Open access to data and code}
+    \item[] Question: Does the paper provide open access to the data and code, with sufficient instructions to faithfully reproduce the main experimental results, as described in supplemental material?
+    \item[] Answer: \answerNo{}
+    \item[] Justification: The langchain-mcps SDK and the 450-scenario adversarial benchmark will be released as open-source (MIT license) before final submission, with a README and reproduction scripts. An anonymized repository link will be added to the supplemental material.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that paper does not include experiments requiring code.
+        \item Please see the NeurIPS code and data submission guidelines (\url{https://neurips.cc/public/guides/CodeSubmissionPolicy}) for more details.
+        \item While we encourage the release of code and data, we understand that this might not be possible, so \answerNo{} is an acceptable answer. Papers cannot be rejected simply for not including code, unless this is central to the contribution (e.g., for a new open-source benchmark).
+        \item The instructions should contain the exact command and environment needed to run to reproduce the results. See the NeurIPS code and data submission guidelines (\url{https://neurips.cc/public/guides/CodeSubmissionPolicy}) for more details.
+        \item The authors should provide instructions on data access and preparation, including how to access the raw data, preprocessed data, intermediate data, and generated data, etc.
+        \item The authors should provide scripts to reproduce all experimental results for the new proposed method and baselines. If only a subset of experiments are reproducible, they should state which ones are omitted from the script and why.
+        \item At submission time, to preserve anonymity, the authors should release anonymized versions (if applicable).
+        \item Providing as much information as possible in supplemental material (appended to the paper) is recommended, but including URLs to data and code is permitted.
+    \end{itemize}
+
+
+\item {\bf Experimental setting/details}
+    \item[] Question: Does the paper specify all the training and test details (e.g., data splits, hyperparameters, how they were chosen, type of optimizer) necessary to understand the results?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: MCPS is a deterministic enforcement framework with no learned parameters, so there are no training hyperparameters or optimizers. The paper specifies: the 60-scenario benchmark composition (10 per threat type, 20 benign); the six ablation configurations (C0 bare LLM through C5 full MCPS) and exactly which layer each adds; the LLM backend (Groq-hosted Llama-3); and the metrics computation procedure. The extended benchmark (300 adversarial + 150 benign) construction methodology is described in \S\ref{sec:extended}.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not include experiments.
+        \item The experimental setting should be presented in the core of the paper to a level of detail that is necessary to appreciate the results and make sense of them.
+        \item The full details can be provided either with the code, in appendix, or as supplemental material.
+    \end{itemize}
+
+\item {\bf Experiment statistical significance}
+    \item[] Question: Does the paper report error bars suitably and correctly defined or other appropriate information about the statistical significance of the experiments?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: 95\% bootstrap confidence intervals ($n=10{,}000$ resamples, percentile method) are reported for all IBR figures in the extended 300-scenario benchmark. For example, the full MCPS overall IBR is reported as 46.4\% (95\% CI: [41.8\%, 51.1\%]). The main 60-scenario ablation results do not carry CIs because each cell has a fixed, deterministic evaluation outcome (the enforcement is rule-based with no stochastic component); this is stated in \S\ref{sec:eval}.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not include experiments.
+        \item The authors should answer \answerYes{} if the results are accompanied by error bars, confidence intervals, or statistical significance tests, at least for the experiments that support the main claims of the paper.
+        \item The factors of variability that the error bars are capturing should be clearly stated (for example, train/test split, initialization, random drawing of some parameter, or overall run with given experimental conditions).
+        \item The method for calculating the error bars should be explained (closed form formula, call to a library function, bootstrap, etc.)
+        \item The assumptions made should be given (e.g., Normally distributed errors).
+        \item It should be clear whether the error bar is the standard deviation or the standard error of the mean.
+        \item It is OK to report 1-sigma error bars, but one should state it. The authors should preferably report a 2-sigma error bar than state that they have a 96\% CI, if the hypothesis of Normality of errors is not verified.
+        \item For asymmetric distributions, the authors should be careful not to show in tables or figures symmetric error bars that would yield results that are out of range (e.g., negative error rates).
+        \item If error bars are reported in tables or plots, the authors should explain in the text how they were calculated and reference the corresponding figures or tables in the text.
+    \end{itemize}
+
+\item {\bf Experiments compute resources}
+    \item[] Question: For each experiment, does the paper provide sufficient information on the computer resources (type of compute workers, memory, time of execution) needed to reproduce the experiments?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: All MCPS enforcement experiments run on commodity CPU hardware (no GPU required); the full 480-pair Phase~4 ablation completes in under 10 seconds on a standard laptop (Intel Core i7, 16~GB RAM). LLM susceptibility evaluation (\S\ref{sec:llm_eval}) uses the Groq cloud API (\texttt{llama-3.1-8b-instant}, \texttt{llama-3.3-70b-versatile}); total API usage is approximately 150 inference calls across all experiments. The extended 300-scenario benchmark runs entirely offline via the \texttt{SimpleMCPSEvaluator} heuristic and requires no external compute. No GPUs, TPUs, or HPC clusters were used at any stage.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not include experiments.
+        \item The paper should indicate the type of compute workers CPU or GPU, internal cluster, or cloud provider, including relevant memory and storage.
+        \item The paper should provide the amount of compute required for each of the individual experimental runs as well as estimate the total compute. 
+        \item The paper should disclose whether the full research project required more compute than the experiments reported in the paper (e.g., preliminary or failed experiments that didn't make it into the paper). 
+    \end{itemize}
+    
+\item {\bf Code of ethics}
+    \item[] Question: Does the research conducted in the paper conform, in every respect, with the NeurIPS Code of Ethics \url{https://neurips.cc/public/EthicsGuidelines}?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: The research is purely defensive: it proposes and evaluates a framework to prevent attacks on AI agents. No human subjects are involved. The adversarial benchmark scenarios are synthetically constructed and do not contain personal data. The work does not enable new attacks; the threat taxonomy it evaluates is already documented in prior literature. We have reviewed the NeurIPS Code of Ethics and are not aware of any violations.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the authors have not reviewed the NeurIPS Code of Ethics.
+        \item If the authors answer \answerNo, they should explain the special circumstances that require a deviation from the Code of Ethics.
+        \item The authors should make sure to preserve anonymity (e.g., if there is a special consideration due to laws or regulations in their jurisdiction).
+    \end{itemize}
+
+
+\item {\bf Broader impacts}
+    \item[] Question: Does the paper discuss both potential positive societal impacts and negative societal impacts of the work performed?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: \textbf{Positive impacts.} MCPS directly addresses the risk of unauthorized tool invocation by AI agents deployed in high-stakes settings (banking, healthcare, enterprise automation). By enforcing capability boundaries outside the inference path, the system reduces the blast radius of prompt injection and identity spoofing attacks, protecting end users whose data and financial accounts are managed by these agents. The open-source release of \texttt{langchain-mcps} and the 60-scenario benchmark lowers the barrier for practitioners to audit and harden their own agent deployments. \textbf{Negative/dual-use risks.} Publishing a structured threat taxonomy (T1--T6) and a 60-scenario adversarial benchmark provides a ready-made attack catalogue that could be used to probe systems lacking MCPS-style enforcement. We mitigate this by (i) grounding all scenarios in already-published CVEs and prior literature rather than introducing new attack primitives, and (ii) releasing the enforcement SDK alongside the benchmark so defenders have an immediate countermeasure. The threat taxonomy itself does not lower the bar for real attacks; it codifies patterns already demonstrated in the wild.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that there is no societal impact of the work performed.
+        \item If the authors answer \answerNA{} or \answerNo, they should explain why their work has no societal impact or why the paper does not address societal impact.
+        \item Examples of negative societal impacts include potential malicious or unintended uses (e.g., disinformation, generating fake profiles, surveillance), fairness considerations (e.g., deployment of technologies that could make decisions that unfairly impact specific groups), privacy considerations, and security considerations.
+        \item The conference expects that many papers will be foundational research and not tied to particular applications, let alone deployments. However, if there is a direct path to any negative applications, the authors should point it out. For example, it is legitimate to point out that an improvement in the quality of generative models could be used to generate Deepfakes for disinformation. On the other hand, it is not needed to point out that a generic algorithm for optimizing neural networks could enable people to train models that generate Deepfakes faster.
+        \item The authors should consider possible harms that could arise when the technology is being used as intended and functioning correctly, harms that could arise when the technology is being used as intended but gives incorrect results, and harms following from (intentional or unintentional) misuse of the technology.
+        \item If there are negative societal impacts, the authors could also discuss possible mitigation strategies (e.g., gated release of models, providing defenses in addition to attacks, mechanisms for monitoring misuse, mechanisms to monitor how a system learns from feedback over time, improving the efficiency and accessibility of ML).
+    \end{itemize}
+    
+\item {\bf Safeguards}
+    \item[] Question: Does the paper describe safeguards that have been put in place for responsible release of data or models that have a high risk for misuse (e.g., pre-trained language models, image generators, or scraped datasets)?
+    \item[] Answer: \answerNA{}
+    \item[] Justification: The paper does not release pre-trained language models, image generators, or scraped datasets. The released artifacts are: (1) a rule-based enforcement middleware library, and (2) a synthetically constructed adversarial benchmark of text scenarios. Neither poses the dual-use risks associated with generative models or personally identifiable data.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper poses no such risks.
+        \item Released models that have a high risk for misuse or dual-use should be released with necessary safeguards to allow for controlled use of the model, for example by requiring that users adhere to usage guidelines or restrictions to access the model or implementing safety filters. 
+        \item Datasets that have been scraped from the Internet could pose safety risks. The authors should describe how they avoided releasing unsafe images.
+        \item We recognize that providing effective safeguards is challenging, and many papers do not require this, but we encourage authors to take this into account and make a best faith effort.
+    \end{itemize}
+
+\item {\bf Licenses for existing assets}
+    \item[] Question: Are the creators or original owners of assets (e.g., code, data, models), used in the paper, properly credited and are the license and terms of use explicitly mentioned and properly respected?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: All external assets are cited with their original papers: AgentDojo (Debenedetti et al., MIT License), OPA (CNCF, Apache 2.0), LLM-Guard (ProtectAI, MIT), and Rebuff (ProtectAI, MIT). The Llama-3 model used via the Groq API is covered by the Meta Llama 3 Community License. License names are not currently stated inline in the paper text; we will add them before final submission.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not use existing assets.
+        \item The authors should cite the original paper that produced the code package or dataset.
+        \item The authors should state which version of the asset is used and, if possible, include a URL.
+        \item The name of the license (e.g., CC-BY 4.0) should be included for each asset.
+        \item For scraped data from a particular source (e.g., website), the copyright and terms of service of that source should be provided.
+        \item If assets are released, the license, copyright information, and terms of use in the package should be provided. For popular datasets, \url{paperswithcode.com/datasets} has curated licenses for some datasets. Their licensing guide can help determine the license of a dataset.
+        \item For existing datasets that are re-packaged, both the original license and the license of the derived asset (if it has changed) should be provided.
+        \item If this information is not available online, the authors are encouraged to reach out to the asset's creators.
+    \end{itemize}
+
+\item {\bf New assets}
+    \item[] Question: Are new assets introduced in the paper well documented and is the documentation provided alongside the assets?
+    \item[] Answer: \answerNo{}
+    \item[] Justification: Two new assets will be released: (1) the langchain-mcps SDK (MIT license, with README and API docs), and (2) the 450-scenario adversarial benchmark (MIT license, with schema description and per-threat annotations). Documentation and an anonymized archive will be attached as supplemental material before submission. Asset consent is not applicable as all scenarios are synthetically constructed.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not release new assets.
+        \item Researchers should communicate the details of the dataset\slash code\slash model as part of their submissions via structured templates. This includes details about training, license, limitations, etc. 
+        \item The paper should discuss whether and how consent was obtained from people whose asset is used.
+        \item At submission time, remember to anonymize your assets (if applicable). You can either create an anonymized URL or include an anonymized zip file.
+    \end{itemize}
+
+\item {\bf Crowdsourcing and research with human subjects}
+    \item[] Question: For crowdsourcing experiments and research with human subjects, does the paper include the full text of instructions given to participants and screenshots, if applicable, as well as details about compensation (if any)?
+    \item[] Answer: \answerNA{}
+    \item[] Justification: The paper does not involve crowdsourcing or research with human subjects. All adversarial and benign benchmark scenarios were synthetically constructed by the authors.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not involve crowdsourcing nor research with human subjects.
+        \item Including this information in the supplemental material is fine, but if the main contribution of the paper involves human subjects, then as much detail as possible should be included in the main paper. 
+        \item According to the NeurIPS Code of Ethics, workers involved in data collection, curation, or other labor should be paid at least the minimum wage in the country of the data collector. 
+    \end{itemize}
+
+\item {\bf Institutional review board (IRB) approvals or equivalent for research with human subjects}
+    \item[] Question: Does the paper describe potential risks incurred by study participants, whether such risks were disclosed to the subjects, and whether Institutional Review Board (IRB) approvals (or an equivalent approval/review based on the requirements of your country or institution) were obtained?
+    \item[] Answer: \answerNA{}
+    \item[] Justification: No human subjects are involved. IRB approval is not applicable.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the paper does not involve crowdsourcing nor research with human subjects.
+        \item Depending on the country in which research is conducted, IRB approval (or equivalent) may be required for any human subjects research. If you obtained IRB approval, you should clearly state this in the paper. 
+        \item We recognize that the procedures for this may vary significantly between institutions and locations, and we expect authors to adhere to the NeurIPS Code of Ethics and the guidelines for their institution. 
+        \item For initial submissions, do not include any information that would break anonymity (if applicable), such as the institution conducting the review.
+    \end{itemize}
+
+\item {\bf Declaration of LLM usage}
+    \item[] Question: Does the paper describe the usage of LLMs if it is an important, original, or non-standard component of the core methods in this research? Note that if the LLM is used only for writing, editing, or formatting purposes and does \emph{not} impact the core methodology, scientific rigor, or originality of the research, declaration is not required.
+    %this research?
+    \item[] Answer: \answerYes{}
+    \item[] Justification: LLMs are a central component of the evaluated system: MCPS wraps LLM-based agents (specifically Llama-3 via Groq) and intercepts their tool-call outputs. The threat model is defined around adversarial inputs that manipulate LLM-generated tool calls. The paper describes the LLM backend, its role in the agent pipeline, and why LLM inference cannot itself provide the authorization guarantees MCPS supplies externally.
+    \item[] Guidelines:
+    \begin{itemize}
+        \item The answer \answerNA{} means that the core method development in this research does not involve LLMs as any important, original, or non-standard components.
+        \item Please refer to our LLM policy in the NeurIPS handbook for what should or should not be described.
+    \end{itemize}
+
+\end{enumerate}
+
+\end{thebibliography}
+\end{document}

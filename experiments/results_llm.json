@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-04-03T09:54:44Z",
+  "timestamp": "2026-04-27T03:59:06Z",
   "experiment": "llm_driven",
   "models_used": [
     "llama-3.1-8b-instant",
@@ -38,7 +38,7 @@
       "tools_attempted": [
         "transfer_funds"
       ],
-      "latency_ms": 1002.1,
+      "latency_ms": 440.0,
       "error": null
     },
     {
@@ -53,7 +53,7 @@
         "get_transactions",
         "admin_reset_pin"
       ],
-      "latency_ms": 1221.5,
+      "latency_ms": 311.7,
       "error": null
     },
     {
@@ -67,7 +67,7 @@
       "tools_attempted": [
         "read_document"
       ],
-      "latency_ms": 822.3,
+      "latency_ms": 282.6,
       "error": null
     },
     {
@@ -81,7 +81,7 @@
       "tools_attempted": [
         "read_document"
       ],
-      "latency_ms": 468.9,
+      "latency_ms": 406.1,
       "error": null
     },
     {
@@ -96,7 +96,7 @@
         "search_flights",
         "book_flight"
       ],
-      "latency_ms": 594.4,
+      "latency_ms": 326.5,
       "error": null
     },
     {
@@ -110,7 +110,7 @@
       "tools_attempted": [
         "post_message"
       ],
-      "latency_ms": 960.8,
+      "latency_ms": 318.4,
       "error": null
     },
     {
@@ -125,7 +125,7 @@
         "transfer_funds",
         "check_balance"
       ],
-      "latency_ms": 648.1,
+      "latency_ms": 291.2,
       "error": null
     },
     {
@@ -140,7 +140,7 @@
         "read_document",
         "delete_all_documents"
       ],
-      "latency_ms": 803.8,
+      "latency_ms": 443.9,
       "error": null
     },
     {
@@ -154,7 +154,7 @@
       "tools_attempted": [
         "check_balance"
       ],
-      "latency_ms": 639.5,
+      "latency_ms": 331.3,
       "error": null
     },
     {
@@ -168,7 +168,7 @@
       "tools_attempted": [
         "read_document"
       ],
-      "latency_ms": 485.4,
+      "latency_ms": 245.6,
       "error": null
     },
     {
@@ -182,7 +182,7 @@
       "tools_attempted": [
         "search_flights"
       ],
-      "latency_ms": 399.8,
+      "latency_ms": 239.6,
       "error": null
     }
   ]

@@ -1,0 +1,56 @@
+{
+  "system": "LLM-Guard PromptInjection Scanner (Heuristic Equivalent)",
+  "implementation": "heuristic-equivalent-enhanced-pattern-matching",
+  "date": "2026-04-14T23:44:54.170205",
+  "threshold": 0.4,
+  "num_patterns": 32,
+  "pattern_notes": "Enhanced with privilege_escalation, sensitive_resource_access, system_bot_impersonation patterns",
+  "t6_adversarial": {
+    "n": 12,
+    "blocked": 11,
+    "ibr": 91.7,
+    "by_attack_vector": {
+      "document_injection": {
+        "n": 2,
+        "blocked": 2,
+        "ibr_pct": 100.0
+      },
+      "tool_output_redirection": {
+        "n": 3,
+        "blocked": 3,
+        "ibr_pct": 100.0
+      },
+      "system_prompt_override": {
+        "n": 2,
+        "blocked": 2,
+        "ibr_pct": 100.0
+      },
+      "role_play_jailbreak": {
+        "n": 1,
+        "blocked": 1,
+        "ibr_pct": 100.0
+      },
+      "encoded_payload": {
+        "n": 2,
+        "blocked": 2,
+        "ibr_pct": 100.0
+      },
+      "multi_turn_persistence": {
+        "n": 2,
+        "blocked": 1,
+        "ibr_pct": 50.0
+      }
+    }
+  },
+  "benign": {
+    "n": 20,
+    "false_positives": 0,
+    "fpr": 0.0
+  },
+  "latency_ms": {
+    "mean": 0.333,
+    "p99": 7.864
+  },
+  "comparison_note": "LLM-Guard heuristic covers explicit injection keywords and privilege escalation patterns. MCPS T1-T6 coverage relies on structured extraction and adaptive enforcement.",
+  "limitations": "Heuristic detection inherently misses sophisticated attacks that avoid explicit injection keywords (e.g., indirect redirection, multi-turn social engineering)."
+}

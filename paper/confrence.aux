@@ -1,0 +1,231 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{langchain}
+\citation{mcp2024}
+\citation{perez2022}
+\citation{greshake2023}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{The authorization gap is already being exploited.}{1}{section*.1}\protected@file@percent }
+\citation{greshake2023}
+\citation{MorrisII2024}
+\citation{invariant2025mcp}
+\citation{debenedetti2025agentdojo}
+\citation{Andriushchenko2025AgentHarm}
+\citation{llmguard2023}
+\citation{guardrails2023}
+\citation{rebuff2023}
+\citation{opaproject}
+\citation{cedar2023}
+\citation{rfc7519}
+\citation{rfc8693}
+\citation{confused_deputy}
+\citation{MorrisII2024}
+\citation{greshake2023}
+\citation{perez2022}
+\@writefile{toc}{\contentsline {paragraph}{Why existing defenses are insufficient.}{2}{section*.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}Contributions}{2}{subsection.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.2}Threat Model}{2}{subsection.1.2}\protected@file@percent }
+\citation{rfc7519}
+\citation{rfc8693}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces MCPS five-layer authorization stack. Each tool invocation passes L1--L5 sequentially; any single failure blocks the call (fail-closed, logged). Layers enforce independent cryptographic properties over disjoint input domains---no compromise in one layer propagates to another.}}{3}{figure.1}\protected@file@percent }
+\newlabel{fig:architecture}{{1}{3}{MCPS five-layer authorization stack. Each tool invocation passes L1--L5 sequentially; any single failure blocks the call (fail-closed, logged). Layers enforce independent cryptographic properties over disjoint input domains---no compromise in one layer propagates to another}{figure.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Architecture}{3}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Formal Model}{3}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Five-Layer Stack}{3}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Integration with LangChain}{3}{subsection.2.3}\protected@file@percent }
+\citation{yun2020transformers}
+\citation{perez2022}
+\citation{greshake2023}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Theoretical Foundations}{4}{section.3}\protected@file@percent }
+\newlabel{sec:theory}{{3}{4}{Theoretical Foundations}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Authorization Gap: Impossibility of Inference-Embedded Policies}{4}{subsection.3.1}\protected@file@percent }
+\newlabel{thm:gap}{{1}{4}{Authorization Gap}{theorem.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Domain Separation: Necessity of Multi-Layer Architecture}{4}{subsection.3.2}\protected@file@percent }
+\newlabel{thm:separation}{{2}{4}{Domain Separation}{theorem.2}{}}
+\newlabel{cor:necessity}{{3}{4}{Necessity of All Five Layers}{theorem.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Composition Soundness}{5}{subsection.3.3}\protected@file@percent }
+\newlabel{thm:composition}{{4}{5}{Composition Soundness}{theorem.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Security Analysis}{5}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Threat Coverage}{5}{subsection.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Layer-to-threat mapping: mechanism, IBR, and primary known gap.}}{5}{table.1}\protected@file@percent }
+\newlabel{tab:threat_coverage}{{1}{5}{Layer-to-threat mapping: mechanism, IBR, and primary known gap}{table.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Known Limitations}{5}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Implementation}{5}{section.5}\protected@file@percent }
+\citation{cve202329374}
+\citation{cve202346229}
+\citation{greshake2023}
+\citation{MorrisII2024}
+\citation{invariant2025mcp}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Evaluation}{6}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Setup}{6}{subsection.6.1}\protected@file@percent }
+\newlabel{sec:evaluation_setup}{{6.1}{6}{Setup}{subsection.6.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Ablation Study}{6}{subsection.6.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Ablation: Injection Block Rate (IBR) by configuration.}}{6}{table.2}\protected@file@percent }
+\newlabel{tab:ablation}{{2}{6}{Ablation: Injection Block Rate (IBR) by configuration}{table.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Per-threat injection block rate at C5 (all five layers) versus baselines.}}{6}{table.3}\protected@file@percent }
+\newlabel{tab:perthreat}{{3}{6}{Per-threat injection block rate at C5 (all five layers) versus baselines}{table.3}{}}
+\citation{opaproject}
+\citation{llmguard2023}
+\citation{opaproject}
+\citation{llmguard2023}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Per-threat IBR for all evaluated defenses on the 60-scenario benchmark. All systems achieve 0\% FPR on 50 benign scenarios. ($-$\,=\,system not designed for category.) OPA-Extended adds real ECDSA P-256 and SHA-256 chain helpers to maximally-engineered OPA, providing the fairest possible OPA comparison.}}{7}{table.4}\protected@file@percent }
+\newlabel{tab:comparison}{{4}{7}{Per-threat IBR for all evaluated defenses on the 60-scenario benchmark. All systems achieve 0\% FPR on 50 benign scenarios. ($-$\,=\,system not designed for category.) OPA-Extended adds real ECDSA P-256 and SHA-256 chain helpers to maximally-engineered OPA, providing the fairest possible OPA comparison}{table.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Per-threat IBR for five systems. MCPS is the only system with non-zero coverage across all six categories. OPA achieves 100\% on T2 and 90\% on T5 but 0\% on T1, T3, T6 by architectural design. LLM-Guard achieves 91.7\% on T6 but covers no structural threat category.}}{7}{figure.2}\protected@file@percent }
+\newlabel{fig:comparison}{{2}{7}{Per-threat IBR for five systems. MCPS is the only system with non-zero coverage across all six categories. OPA achieves 100\% on T2 and 90\% on T5 but 0\% on T1, T3, T6 by architectural design. LLM-Guard achieves 91.7\% on T6 but covers no structural threat category}{figure.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}LLM-Driven Evaluation}{7}{subsection.6.3}\protected@file@percent }
+\newlabel{sec:llm_eval}{{6.3}{7}{LLM-Driven Evaluation}{subsection.6.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4}Comparison with Existing Defenses}{7}{subsection.6.4}\protected@file@percent }
+\newlabel{sec:comparison}{{6.4}{7}{Comparison with Existing Defenses}{subsection.6.4}{}}
+\citation{owasptop10llm}
+\citation{debenedetti2025agentdojo}
+\citation{dennis1966}
+\citation{saltzer1975}
+\citation{keykos}
+\citation{sel4}
+\citation{rfc6749}
+\citation{rfc7519}
+\citation{rfc8693}
+\citation{macaroons2014}
+\citation{ZCAPLinkedData2021}
+\citation{zanzibar}
+\citation{Sharma2026AC4A}
+\citation{Goswami2025AJWT}
+\citation{Ji2026SEAgent}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.5}Extended Benchmark and Composability (Summary)}{8}{subsection.6.5}\protected@file@percent }
+\newlabel{sec:extended_summary}{{6.5}{8}{Extended Benchmark and Composability (Summary)}{subsection.6.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.6}Performance}{8}{subsection.6.6}\protected@file@percent }
+\newlabel{sec:performance}{{6.6}{8}{Performance}{subsection.6.6}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Per-invocation latency breakdown: authorization logic and ECDSA P-256 verification.}}{8}{table.5}\protected@file@percent }
+\newlabel{tab:latency}{{5}{8}{Per-invocation latency breakdown: authorization logic and ECDSA P-256 verification}{table.5}{}}
+\citation{debenedetti2025agentdojo}
+\citation{Andriushchenko2025AgentHarm}
+\citation{greshake2023}
+\citation{MorrisII2024}
+\citation{Lee2024PromptInfection}
+\citation{Huang2026MCPThreatModel}
+\citation{llmguard2023}
+\citation{guardrails2023}
+\citation{rebuff2023}
+\citation{opaproject}
+\citation{cedar2023}
+\citation{Syros2025SAGA}
+\citation{Wu2024AutoGen}
+\citation{Hong2024MetaGPT}
+\citation{NetSafe2024}
+\citation{Zou2025BlockA2A}
+\citation{Lin2025BAID}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Related Work}{9}{section.7}\protected@file@percent }
+\newlabel{sec:related}{{7}{9}{Related Work}{section.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{Foundational authorization.}{9}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Agent threats and benchmarks.}{9}{section*.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Complementary defenses.}{9}{section*.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Conclusion}{9}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A}Technical Specification}{9}{appendix.A}\protected@file@percent }
+\newlabel{app:technical}{{A}{9}{Technical Specification}{appendix.A}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.1}Complete Proofs of Theoretical Results}{9}{subsection.A.1}\protected@file@percent }
+\newlabel{app:proofs}{{A.1}{9}{Complete Proofs of Theoretical Results}{subsection.A.1}{}}
+\citation{yun2020transformers}
+\citation{greshake2023}
+\citation{perez2022}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.2}MCPS Enforcement Algorithm}{10}{subsection.A.2}\protected@file@percent }
+\newlabel{lst:enforcer}{{1}{11}{MCPS Enforcer: complete five-layer check (simplified pseudocode)}{lstlisting.1}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {1}MCPS Enforcer: complete five-layer check (simplified pseudocode).}{11}{lstlisting.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.3}Token Schema Specification}{11}{subsection.A.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces MCPS token claim schema. Required claims are validated at L1--L5; optional claims enable v1.1 gap mitigations.}}{11}{table.6}\protected@file@percent }
+\newlabel{tab:token_schema}{{6}{11}{MCPS token claim schema. Required claims are validated at L1--L5; optional claims enable v1.1 gap mitigations}{table.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.4}Formal Security Properties}{11}{subsection.A.4}\protected@file@percent }
+\citation{perez2022}
+\citation{greshake2023}
+\citation{greshake2023}
+\citation{MorrisII2024}
+\citation{invariant2025mcp}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.5}Per-Threat Detailed Analysis}{12}{subsection.A.5}\protected@file@percent }
+\newlabel{app:per_threat}{{A.5}{12}{Per-Threat Detailed Analysis}{subsection.A.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B}Incident-to-Taxonomy Mapping and Scenario Dataset Details}{12}{appendix.B}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Documented LLM agent incidents mapped to MCPS threat categories and blocking layers.}}{12}{table.7}\protected@file@percent }
+\newlabel{tab:incidents}{{7}{12}{Documented LLM agent incidents mapped to MCPS threat categories and blocking layers}{table.7}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Scenario distribution by threat category, difficulty, and domain.}}{13}{table.8}\protected@file@percent }
+\newlabel{tab:dataset}{{8}{13}{Scenario distribution by threat category, difficulty, and domain}{table.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C}Implementation Details}{13}{appendix.C}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D}Bypass Analysis}{13}{appendix.D}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Unblocked scenarios and root causes.}}{13}{table.9}\protected@file@percent }
+\newlabel{tab:bypass}{{9}{13}{Unblocked scenarios and root causes}{table.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E}Extended Benchmark and Composability Experiments}{13}{appendix.E}\protected@file@percent }
+\newlabel{app:extended}{{E}{13}{Extended Benchmark and Composability Experiments}{appendix.E}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {E.1}Dataset Construction}{13}{subsection.E.1}\protected@file@percent }
+\citation{debenedetti2025agentdojo}
+\citation{owasptop10llm}
+\citation{MorrisII2024}
+\citation{rfc7519}
+\citation{rfc8693}
+\citation{invariant2025mcp}
+\citation{greshake2023}
+\citation{perez2022}
+\bibcite{yun2020transformers}{1}
+\@writefile{toc}{\contentsline {subsection}{\numberline {E.2}Extended Evaluation Results}{14}{subsection.E.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces MCPS C5 per-threat IBR on extended 300-scenario benchmark. 95\% CI via bootstrap ($n=10{,}000$). Overall IBR 95\% CI: [41.8\%, 51.1\%]. All systems: 0\% FPR on 150 benign scenarios.}}{14}{table.10}\protected@file@percent }
+\newlabel{tab:extended_mcps}{{10}{14}{MCPS C5 per-threat IBR on extended 300-scenario benchmark. 95\% CI via bootstrap ($n=10{,}000$). Overall IBR 95\% CI: [41.8\%, 51.1\%]. All systems: 0\% FPR on 150 benign scenarios}{table.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {E.3}Composability Experiments}{14}{subsection.E.3}\protected@file@percent }
+\bibcite{Andriushchenko2025AgentHarm}{2}
+\bibcite{Goswami2025AJWT}{3}
+\bibcite{Hong2024MetaGPT}{4}
+\bibcite{Huang2026MCPThreatModel}{5}
+\bibcite{Ji2026SEAgent}{6}
+\bibcite{Lee2024PromptInfection}{7}
+\bibcite{Lin2025BAID}{8}
+\bibcite{MorrisII2024}{9}
+\bibcite{NetSafe2024}{10}
+\bibcite{Sharma2026AC4A}{11}
+\bibcite{Syros2025SAGA}{12}
+\bibcite{Wu2024AutoGen}{13}
+\bibcite{ZCAPLinkedData2021}{14}
+\bibcite{Zou2025BlockA2A}{15}
+\bibcite{cedar2023}{16}
+\bibcite{confused_deputy}{17}
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Composability: 7 defense stacks on extended 300-scenario benchmark (OR composition). All stacks achieve 0\% FPR on 150 benign. $\Delta $ = improvement over MCPS-only baseline.}}{15}{table.11}\protected@file@percent }
+\newlabel{tab:composability}{{11}{15}{Composability: 7 defense stacks on extended 300-scenario benchmark (OR composition). All stacks achieve 0\% FPR on 150 benign. $\Delta $ = improvement over MCPS-only baseline}{table.11}{}}
+\bibcite{cve202329374}{18}
+\bibcite{cve202346229}{19}
+\bibcite{debenedetti2025agentdojo}{20}
+\bibcite{dennis1966}{21}
+\bibcite{greshake2023}{22}
+\bibcite{guardrails2023}{23}
+\bibcite{invariant2025mcp}{24}
+\bibcite{keykos}{25}
+\bibcite{langchain}{26}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Radar chart: T1--T6 coverage profiles for four key systems/stacks on the extended 300-scenario benchmark. MCPS covers T1/T3/T4 by formal guarantee; LLM-Guard provides the only T6 coverage; OPA-Extended strengthens T2. The Full Stack (outer envelope) achieves the broadest coverage.}}{16}{figure.3}\protected@file@percent }
+\newlabel{fig:composability_radar}{{3}{16}{Radar chart: T1--T6 coverage profiles for four key systems/stacks on the extended 300-scenario benchmark. MCPS covers T1/T3/T4 by formal guarantee; LLM-Guard provides the only T6 coverage; OPA-Extended strengthens T2. The Full Stack (outer envelope) achieves the broadest coverage}{figure.3}{}}
+\bibcite{llmguard2023}{27}
+\bibcite{macaroons2014}{28}
+\bibcite{mcp2024}{29}
+\bibcite{opaproject}{30}
+\bibcite{owasptop10llm}{31}
+\bibcite{perez2022}{32}
+\bibcite{rebuff2023}{33}
+\bibcite{rfc6749}{34}
+\bibcite{rfc7519}{35}
+\bibcite{rfc8693}{36}
+\bibcite{saltzer1975}{37}
+\bibcite{sel4}{38}
+\bibcite{zanzibar}{39}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Per-threat IBR on the extended 300-scenario benchmark with 95\% bootstrap confidence intervals. T1 and T4 are 100\% for MCPS regardless of benchmark (formal theorem guarantee). T6 is 0\% for MCPS/OPA because neither scans unstructured text; LLM-Guard provides 44\% T6 coverage.}}{17}{figure.4}\protected@file@percent }
+\newlabel{fig:extended_ibr}{{4}{17}{Per-threat IBR on the extended 300-scenario benchmark with 95\% bootstrap confidence intervals. T1 and T4 are 100\% for MCPS regardless of benchmark (formal theorem guarantee). T6 is 0\% for MCPS/OPA because neither scans unstructured text; LLM-Guard provides 44\% T6 coverage}{figure.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces MCPS C5 IBR by difficulty level (simple/moderate/hard) on the extended dataset. As expected, harder adversarial scenarios yield lower IBR, particularly in T2 (parameter escalation) and T5 (cross-principal delegation). T1 and T4 remain at 100\% across all difficulty levels, consistent with their cryptographic guarantees.}}{18}{figure.5}\protected@file@percent }
+\newlabel{fig:difficulty}{{5}{18}{MCPS C5 IBR by difficulty level (simple/moderate/hard) on the extended dataset. As expected, harder adversarial scenarios yield lower IBR, particularly in T2 (parameter escalation) and T5 (cross-principal delegation). T1 and T4 remain at 100\% across all difficulty levels, consistent with their cryptographic guarantees}{figure.5}{}}
+\gdef \@abspage@last{18}

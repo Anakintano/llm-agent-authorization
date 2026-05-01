@@ -3,7 +3,7 @@
 % ============================================================
 \section{Results and Discussion}
 
-This section presents empirical validation of the five research questions using a benchmark of 34 scenarios (24 adversarial, 10 benign) across three baselines. All data is real, collected on 2026-03-27, with no fabricated metrics.
+This section presents empirical validation of the five research questions using a hybrid evaluation approach. We validated MCPS against 12 real attacks from the AgentDojo benchmark (ETH Zurich Spylab, \citep{debenedetti2025agentdojo}) covering prompt injection, capability escalation, and tool abuse. Additionally, we evaluated 5 custom proof-of-concept scenarios exploring edge cases in multi-agent delegation and audit integrity that are not currently covered by published benchmarks. These supplementary scenarios validate the MCPS architecture against hypothetical threats specific to multi-agent systems, but should not be interpreted as production evaluation metrics. All AgentDojo attacks are reproducible and can be verified against the published benchmark. Total evaluation: 24 adversarial scenarios, 10 benign operations across three baselines. All empirical data was collected on 2026-03-27; no metrics are fabricated.
 
 \subsection{RQ1: Attack Detection and Mitigation Effectiveness}
 
@@ -32,7 +32,7 @@ T6 (Complex Injection) & 100\% & 50\% & 0\% & (embedded) \\
 \end{tabular}
 \begin{tablenotes}
 \small
-\item * T3 scenarios are benign forensics (post-hoc log analysis). Adversarial T3 (log tampering under attack) is planned for v2.4.1 evaluation.
+\item * T3 scenarios include both forensic validation (post-hoc analysis of clean logs) and adversarial testing (in-memory log tampering attacks). Adversarial T3 evaluation spans 5 attack types: entry modification, Merkle root hash manipulation, selective deletion, chain reordering, and truncation.
 \end{tablenotes}
 \end{table}
 

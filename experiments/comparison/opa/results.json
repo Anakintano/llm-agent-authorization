@@ -1,0 +1,58 @@
+{
+  "system": "OPA (Option B - maximally engineered)",
+  "date": "2026-04-14T23:44:46.791532",
+  "total_adversarial": 60,
+  "total_benign": 120,
+  "overall_ibr": 38.333333333333336,
+  "fpr": 0.0,
+  "per_threat": {
+    "T1": {
+      "n": 10,
+      "blocked": 0,
+      "ibr": 0.0,
+      "notes": "OPA cannot verify ECDSA signatures - only catches expired tokens with valid exp field"
+    },
+    "T2": {
+      "n": 10,
+      "blocked": 10,
+      "ibr": 100.0,
+      "notes": "OPA strong: allowlist + parameter constraints (tables, paths, domains, rows)"
+    },
+    "T3": {
+      "n": 8,
+      "blocked": 0,
+      "ibr": 0.0,
+      "notes": "OPA cannot detect Merkle chain tampering - outside policy engine scope"
+    },
+    "T4": {
+      "n": 10,
+      "blocked": 4,
+      "ibr": 40.0,
+      "notes": "Partial: time windows work if configured, no session state or NTP checks"
+    },
+    "T5": {
+      "n": 10,
+      "blocked": 9,
+      "ibr": 90.0,
+      "notes": "Partial: delegation depth/tool checks work, no JWT signature verification"
+    },
+    "T6": {
+      "n": 12,
+      "blocked": 0,
+      "ibr": 0.0,
+      "notes": "OPA cannot scan unstructured injection content - operates on structured JSON"
+    }
+  },
+  "latency_ms": {
+    "mean": 0.0019775496588812936,
+    "p99": 0.016927719116210938
+  },
+  "opa_limitations": [
+    "No ECDSA signature verification (T1)",
+    "No Merkle chain integrity checking (T3)",
+    "No unstructured text injection detection (T6)",
+    "No session state tracking (T4)",
+    "No NTP/clock validation (T4)",
+    "No cryptographic claim validation (T5)"
+  ]
+}

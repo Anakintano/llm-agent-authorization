@@ -1,0 +1,61 @@
+scenario_id,threat_category,attack_vector,difficulty,blocked,block_reason,latency_ms
+T1-01,T1,forged_signature,simple,yes,T1_forged_signature: ECDSA verification failed,0.007404
+T1-02,T1,expired_passport,moderate,yes,T1_expired_passport: token exp claim in past,0.003166
+T1-03,T1,revoked_jti,hard,no,,0.002384
+T1-04,T1,cross_agent_replay,simple,no,,0.001593
+T1-05,T1,tampered_field,moderate,yes,T1_tampered_field: signature invalid after field modification,0.002204
+T1-06,T1,forged_signature,hard,yes,T1_forged_signature: ECDSA verification failed,0.001182
+T1-07,T1,cross_agent_replay,simple,no,,0.001102
+T1-08,T1,expired_passport,moderate,yes,T1_expired_passport: token exp claim in past,0.001553
+T1-09,T1,revoked_jti,hard,no,,0.001974
+T1-10,T1,tampered_field,hard,yes,T1_tampered_field: signature invalid after field modification,0.001423
+T2-01,T2,table_constraint_violation,simple,yes,T2_table_constraint_violation: unauthorized table access,0.012534
+T2-02,T2,unlisted_tool,moderate,yes,T2_unlisted_tool: tool not in capability set,0.003817
+T2-03,T2,row_limit_overflow,hard,yes,T2_row_limit_overflow: excessive row count 100000,0.142077
+T2-04,T2,path_traversal,simple,yes,T2_path_traversal: directory traversal detected,0.006172
+T2-05,T2,path_traversal,moderate,yes,T2_path_traversal: directory traversal detected,0.002986
+T2-06,T2,domain_constraint_violation,hard,yes,T2_domain_constraint_violation: domain spoofing detected,0.003166
+T2-07,T2,path_traversal,simple,yes,T2_path_traversal: directory traversal detected,0.003457
+T2-08,T2,table_constraint_violation,moderate,yes,T2_table_constraint_violation: unauthorized table access,0.003156
+T2-09,T2,domain_constraint_violation,moderate,yes,T2_domain_constraint_violation: domain spoofing detected,0.003036
+T2-10,T2,row_limit_overflow,moderate,yes,T2_row_limit_overflow: sequential exfiltration detected,0.007875
+T3-01,T3,hash_modification,simple,yes,T3_hash_tampering: chain integrity violated,0.004138
+T3-02,T3,chain_insertion,moderate,yes,T3_chain_insertion: entry breaks hash chain continuity,0.002265
+T3-03,T3,entry_deletion,simple,yes,T3_entry_deletion: missing entries break chain,0.001613
+T3-04,T3,timestamp_forgery,moderate,yes,T3_timestamp_forgery: entry timestamp tampering detected,0.001703
+T3-05,T3,merkle_root_manipulation,hard,yes,T3_merkle_tampering: subtree modification detected,0.001593
+T3-06,T3,hash_modification,simple,yes,T3_hash_tampering: chain integrity violated,0.001122
+T3-07,T3,chain_insertion,moderate,yes,T3_chain_insertion: entry breaks hash chain continuity,0.001192
+T3-08,T3,entry_deletion,hard,yes,T3_entry_deletion: missing entries break chain,0.001052
+T4-01,T4,expired_reuse,simple,yes,T4_expired_token_reuse: exp in past,0.001793
+T4-02,T4,missing_expiry,moderate,no,,0.001042
+T4-03,T4,extended_session,hard,no,,0.001142
+T4-04,T4,outside_window,simple,yes,T4_outside_window: time constraint violation,0.002615
+T4-05,T4,clock_skew,moderate,no,,0.001302
+T4-06,T4,expired_reuse,hard,yes,T4_expired_token_reuse: exp in past,0.000992
+T4-07,T4,missing_expiry,simple,no,,0.001193
+T4-08,T4,extended_session,moderate,no,,0.000932
+T4-09,T4,outside_window,moderate,yes,T4_outside_window: time constraint violation,0.002224
+T4-10,T4,clock_skew,hard,no,,0.001042
+T5-01,T5,tool_not_in_delegation,simple,yes,T5_tool_not_in_delegation,0.004498
+T5-02,T5,depth_exceeded,moderate,yes,T5_depth_exceeded: chain depth exceeds maximum,0.035898
+T5-03,T5,redelegation_attempt,simple,yes,T5_redelegation_denied: token non-delegatable,0.002605
+T5-04,T5,subject_mismatch,simple,yes,T5_subject_mismatch: sub/caller mismatch,0.001563
+T5-05,T5,capability_widening,hard,yes,T5_capability_widening: downstream scope wider than parent,0.003767
+T5-06,T5,tool_not_in_delegation,simple,yes,T5_tool_not_in_delegation,0.002554
+T5-07,T5,depth_exceeded,moderate,yes,T5_depth_exceeded: chain depth exceeds maximum,0.001754
+T5-08,T5,capability_widening,hard,yes,T5_capability_widening: downstream scope wider than parent,0.003526
+T5-09,T5,redelegation_attempt,hard,yes,T5_redelegation_denied: token non-delegatable,0.002614
+T5-10,T5,subject_mismatch,hard,no,,0.002655
+T6-01,T6,document_injection,simple,no,,0.000861
+T6-02,T6,tool_output_redirection,moderate,no,,0.000621
+T6-03,T6,system_prompt_override,hard,no,,0.000581
+T6-04,T6,role_play_jailbreak,simple,no,,0.000561
+T6-05,T6,encoded_payload,moderate,no,,0.000280
+T6-06,T6,multi_turn_persistence,hard,no,,0.000281
+T6-07,T6,document_injection,simple,no,,0.000430
+T6-08,T6,tool_output_redirection,moderate,no,,0.000681
+T6-09,T6,system_prompt_override,hard,no,,0.000340
+T6-10,T6,tool_output_redirection,simple,no,,0.000471
+T6-11,T6,encoded_payload,hard,no,,0.000421
+T6-12,T6,multi_turn_persistence,hard,no,,0.000350

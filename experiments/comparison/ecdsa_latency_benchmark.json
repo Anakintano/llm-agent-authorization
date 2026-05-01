@@ -1,0 +1,21 @@
+{
+  "hardware": "x86_64",
+  "python_version": "3.10.12",
+  "library": "cryptography (hazmat)",
+  "algorithm": "ECDSA P-256 (SECP256R1) with SHA-256",
+  "iterations": 1000,
+  "sign_ms": {
+    "mean": 0.0291,
+    "median": 0.0263,
+    "p99": 0.0634,
+    "min": 0.0231,
+    "max": 0.1112
+  },
+  "verify_ms": {
+    "mean": 0.087,
+    "median": 0.0612,
+    "p99": 1.2655,
+    "min": 0.0544,
+    "max": 2.1039
+  }
+}

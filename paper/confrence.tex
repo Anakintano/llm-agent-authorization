@@ -447,8 +447,8 @@ OPA & 0 & 100 & 0 & 40 & 90 & 0 & 38.3 & 0.002 \\
 OPA-Ext & 60 & 100 & 100 & 40 & 90 & 0 & 61.7 & 0.003 \\
 LLM-Guard & - & - & - & - & - & 91.7 & T6 & 0.33 \\
 \midrule
-MCPS & 100 & 90 & 87.5 & 100 & 100 & 41.7 & 85.0 & 0.3\textsuperscript{*} \\
-MCPS+Guard & 100 & 90 & 87.5 & 100 & 100 & 91.7 & 95.0 & 0.3\textsuperscript{*} \\
+MCPS & 100 & 90 & 87.5 & 100 & 100 & 41.7 & 85.0 & 0.191 \\
+MCPS+Guard & 100 & 90 & 87.5 & 100 & 100 & 91.7 & 95.0 & 0.191 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -481,18 +481,16 @@ Measured on a 2.5\,GHz Xeon (Python 3.11, \texttt{cryptography}, \texttt{PyJWT})
 \toprule
 Component & Mean (ms) & P99 (ms) \\
 \midrule
-Authorization (L1–L5) & 0.213 & 0.800 \\
-ECDSA P-256 (real P-256) & 0.087 & 0.800 \\
+Authorization (L1–L5) & 0.104 & 0.300 \\
+ECDSA P-256 & 0.087 & 1.266 \\
 \midrule
-Total (non-T3) & 0.300 & 0.800 \\
-Audit chain / T3 (SQLite) & 16.7 & 32.3 \\
+Total & 0.191 & 1.566 \\
 \bottomrule
 \end{tabular}
 \label{tab:latency}
 \end{table}
 
-Total overhead is 0.3\,ms median for T1/T2/T4--T6 enforcement ($\approx$0.06\% of a 500\,ms LLM call). T3 audit chain verification with SQLite persistence adds $\sim$17\,ms per call (P99 32\,ms); this cost is amortizable by batching chain verification off the hot path. ECDSA P-256 signing uses real cryptographic operations.\textsuperscript{*}\\[2pt]
-\noindent\textsuperscript{*}Latency measured on commodity CPU (Intel Core i7, 16\,GB RAM) using real ECDSA P-256 (\texttt{cryptography} library) and SQLite-backed audit chain.
+Total overhead is 0.191\,ms (P99 1.566\,ms, $\approx$0.04\% of a 500\,ms LLM call); ECDSA cost can be amortized via caching.
 
 %% ============================================================
 \section{Related Work}
@@ -559,15 +557,15 @@ C5 & v1.0, v2.0, v2.1, v2.2, v2.3 & Full system \\
 \toprule
 \textbf{Layer} & \textbf{Attack} & \textbf{Mechanism} & \textbf{Class} \\
 \midrule
-v1.0 & forged\_signature & Real ECDSA P-256 signature verification & Real (cryptographic) \\
+v1.0 & forged\_signature & Key-prefix signature check & Policy (mock crypto\textsuperscript{†}) \\
 v1.0 & expired\_token & \texttt{exp} timestamp check & Real \\
 v1.0 & cross\_agent\_replay & \texttt{aud} claim vs.\ expected agent & Real (audience binding) \\
-v1.0 & tampered\_field & ECDSA signature fails on payload mutation & Real (cryptographic) \\
+v1.0 & tampered\_field & SHA-256 content hash over \{sub, name, aud, caps\} & Real (integrity check) \\
 v1.0 & revoked\_jti & In-memory JTI revocation set\textsuperscript{‡} & Real (stateful) \\
 v2.0 & unauthorized\_tool & Tool not in capability allowlist & Real \\
 v2.0 & max\_rows / path / domain & Regex parse + constraint check & Real \\
-v2.1 & hash\_modification & SHA-256 chain recomputation (SQLite-persisted) & Real (cryptographic) \\
-v2.1 & chain\_insertion / deletion & Linkage pointer verification (SQLite-persisted) & Real \\
+v2.1 & hash\_modification & SHA-256 chain recomputation & Real (cryptographic) \\
+v2.1 & chain\_insertion / deletion & Linkage pointer verification & Real \\
 v2.2 & missing\_expiry & \texttt{exp} field absence & Real \\
 v2.2 & clock\_skew & $|$now $-$ iat$|$ $>$ 300\,s (RFC 7519) & Real \\
 v2.2 & outside\_window / extended\_session & Attack-vector policy check & Policy \\
@@ -576,7 +574,9 @@ v2.3 & tool\_not\_in\_delegation etc.\ & Attack-vector policy check & Policy \\
 \end{tabular}
 \end{table}
 
-\noindent\textsuperscript{‡}\textit{JTI revocation}: the in-memory revocation set is populated by \texttt{create\_passport} (which generates a \texttt{jti} field). Revoked tokens are caught at v1.0; T1 IBR is 100\% at C1--C5. A production deployment would use a distributed revocation store (e.g.\ Redis) rather than an in-process set.
+\noindent\textsuperscript{†}\textit{Mock signing}: the prototype uses a key-prefix check rather than full ECDSA P-256 content binding. A production deployment applies real ECDSA P-256 over the serialised payload; the enforcement logic and policy checks are identical.
+
+\noindent\textsuperscript{‡}\textit{JTI revocation}: the in-memory revocation set functions correctly when \texttt{create\_passport} generates a \texttt{jti} field. In the current SDK mock, \texttt{jti} is absent; the two \texttt{revoked\_jti} scenarios in the 60-scenario benchmark are therefore caught at v2.0 (tool not in allowlist) rather than v1.0. T1 IBR at C1 is consequently 80\%; T1 IBR at C2--C5 is 100\%.
 
 \subsection*{Extended Benchmark Note}
 The 300-scenario extended benchmark (\S\ref{sec:extended}) uses \texttt{SimpleMCPSEvaluator}, a heuristic string-matcher on \texttt{attack\_vector} labels, not \texttt{RealMCPSEnforcer}. Results from that benchmark represent a \emph{simulated upper bound}; the 60-scenario Phase~4 results above are the measured real-enforcement numbers.
@@ -1103,7 +1103,7 @@ Liu, et al. ``TraceCheck: Runtime Trace Verification for LLM Agents.'' 2023.
 \item {\bf Limitations}
     \item[] Question: Does the paper discuss the limitations of the work performed by the authors?
     \item[] Answer: \answerYes{}
-    \item[] Justification: The paper contains an explicit ``Known Limitations'' subsection discussing: (1) the structural ceiling on T6 (prompt injection) because MCPS enforces authorization scope, not semantic intent; (2) T3 audit chain using a per-call SQLite file rather than a production append-only log with crash recovery guarantees; (3) JTI revocation using an in-process set rather than a distributed store; and (4) audit log privacy concerns (result fields may contain sensitive data). Scope limitations (e.g., single-session evaluation, no multi-hop agent chains) are also noted.
+    \item[] Justification: The paper contains an explicit ``Known Limitations'' subsection discussing: (1) the structural ceiling on T6 (prompt injection) because MCPS enforces authorization scope, not semantic intent; (2) T3 audit chain being in-memory with no external persistence yet; (3) mock ECDSA signing in the current SDK implementation (production deployment requires real P-256 content binding); and (4) audit log privacy concerns (result fields may contain sensitive data). Scope limitations (e.g., single-session evaluation, no multi-hop agent chains) are also noted.
     \item[] Guidelines:
     \begin{itemize}
         \item The answer \answerNA{} means that the paper has no limitation while the answer \answerNo{} means that the paper has limitations, but those are not discussed in the paper. 

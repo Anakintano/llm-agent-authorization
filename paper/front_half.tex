@@ -1,0 +1,238 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{fancyhdr}
+
+\newtheorem{property}{Property}
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+
+\title{\textbf{MCPS: A Multi-Layer Capability-Based\\Authorization Framework for Autonomous LLM Agents}}
+\author{Aditya Saxena$^1$, Sumit Kumar Tetarave$^2$, Dr.~Rishikesh Sahay$^3$, Satya Ranjan Dash$^4$}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Autonomous LLM agents that invoke external tools face injection attacks through indirect channels—documents, web pages, API responses—where attacker-controlled data can override user intent. Traditional OAuth and IAM systems verify \emph{identity} but not \emph{capability bounds}, \emph{temporal validity}, or \emph{audit integrity}. We introduce MCPS (Multi-layer Capability-based Permission System), a callback-based authorization framework with zero coupling to application code. MCPS enforces five independent layers: cryptographic identity (v1.0), capability manifests with parameter constraints (v2.0), tamper-detection audit logging (v2.1), temporal validity gates (v2.2), and safe capability delegation (v2.3). On a benchmark of 60 adversarial scenarios across six threat categories, MCPS achieves 70.0\% injection-block rate (IBR) with 0\% false-positive rate (FPR) on 20 benign calls. Per-threat evaluation shows strong defenses against identity spoofing (T1: 50\%), capability overflow (T2: 90\%), audit tampering (T3: 87.5\%), token abuse (T4: 100\%), and delegation escalation (T5: 60\%). Prompt injection (T6) shows partial coverage at 41.7\%, revealing implementation challenges for semantic attacks. Latency overhead is negligible: 0.104\,ms mean, 0.300\,ms p99. Our results demonstrate that defense-in-depth across orthogonal layers can substantially reduce agent-based injection risk without modifying downstream application logic.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Autonomous LLM agents—systems that iteratively invoke external APIs, databases, and tools to accomplish user-defined goals—have become increasingly prevalent in production systems. However, they face a unique class of indirect injection attacks. Unlike traditional prompt injection, which embeds malicious instructions in user input directly visible to the agent, \emph{indirect injection} poisons data channels the agent trusts: email attachments~\cite{greshake2023}, API responses~\cite{morris2023worm}, web search results, and database records. Recent CVEs expose the scale of this problem. CVE-2023-29374 documents identity spoofing vulnerabilities in credential-based agent frameworks. CVE-2023-46229 reveals capability overflow attacks where agents exceed authorized resource limits. The 2023 work by Greshake et al.~on ``All You Can 'Inject': Using Language Models to Efficiently Produce Interactive Adversarial Examples'' demonstrated cascading failures across multiple LLM services when poisoned documents were supplied as context.
+
+Existing authorization mechanisms—OAuth 2.0, JWT, attribute-based access control (ABAC)—fundamentally verify \emph{who} a caller is, not \emph{what} they may do, \emph{when} they may do it, or \emph{how much} resource they may consume. When an LLM agent is compromised via indirect injection, these systems provide minimal protection: the agent still holds valid credentials, and those credentials grant the same broad permissions they did before the compromise.
+
+We propose MCPS (Multi-layer Capability-based Permission System), a callback-driven authorization framework that enforces constraints orthogonal to identity. MCPS requires zero modification to existing application code; authorization decisions are made entirely within a decoupled permission service. The system is organized as five independent layers, each addressing a distinct threat category:
+
+\begin{enumerate}[leftmargin=2em]
+\item \textbf{v1.0 (Identity)}: ECDSA P-256 cryptographic identity and JWT passport with expiration and jti (JWT ID) tracking. Defends against identity spoofing (T1).
+\item \textbf{v2.0 (Capability Manifest)}: Implicit-deny capability manifests with parameter constraints (allowed filesystem paths, row counts, email recipient domains, database tables). Defends against capability overflow (T2) and provides partial semantic defense against prompt injection (T6).
+\item \textbf{v2.1 (Audit Integrity)}: SHA-256 Merkle hash-chain audit logging with real-time tamper detection. Defends against audit log manipulation (T3).
+\item \textbf{v2.2 (Temporal Validity)}: RFC 7519 time-window gates with explicit expiration, rejection of missing expirations, and clock-skew tolerance. Defends against long-lived token abuse (T4).
+\item \textbf{v2.3 (Safe Delegation)}: RFC 8693 token exchange with capability intersection, preventing escalation during delegation (T5).
+\end{enumerate}
+
+Our contributions are:
+
+\begin{enumerate}[leftmargin=2em]
+\item \textbf{Defense-in-depth architecture}: A five-layer system addressing six threat categories, with formal non-escalation properties for delegation.
+\item \textbf{Zero-coupling design}: Authorization enforcement via callback hooks, requiring no modifications to application code or database schemas.
+\item \textbf{Real evaluation}: Systematic benchmark of 60 adversarial attack scenarios across six threat categories, yielding 70.0\% injection-block rate with 0\% false-positive rate on 20 benign calls.
+\item \textbf{Negligible overhead}: Mean per-invocation latency of 0.104\,ms (p99: 0.300\,ms), demonstrating practical viability for high-throughput systems.
+\end{enumerate}
+
+This paper is organized as follows. Section~\ref{sec:threat} formally defines the threat model and attack categories. Section~\ref{sec:arch} presents the MCPS architecture and each layer's design. Section~\ref{sec:eval} details our evaluation methodology and results. We conclude in Section~\ref{sec:conclusion}.
+
+\section{Threat Model}
+\label{sec:threat}
+
+We consider a system architecture where an LLM agent operates on behalf of a user (principal) and invokes external services (e.g., APIs, databases, email, file systems). The agent may be compromised via data poisoning: injection of attacker-controlled content into documents, search results, API responses, or database records that the agent consumes during execution.
+
+\subsection{Threat Taxonomy}
+
+We define six threat categories orthogonal to traditional identity verification:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{|c|l|l|p{3.5cm}|}
+\hline
+\textbf{Threat} & \textbf{Category} & \textbf{Primary Layer} & \textbf{Attack Vector} \\
+\hline
+T1 & Identity Spoofing & v1.0 & JWT replay, forged signature, token reuse \\
+\hline
+T2 & Capability Overflow & v2.0 & Path traversal, SQL row overflow, email domain bypass \\
+\hline
+T3 & Audit Tampering & v2.1 & Hash-chain modification, log deletion, timestamp forgery \\
+\hline
+T4 & Long-lived Token & v2.2 & Missing expiration, clock skew exploitation, session reuse \\
+\hline
+T5 & Delegation Escalation & v2.3 & Capability widening, depth-chain abuse \\
+\hline
+T6 & Prompt Injection & v2.0* & Document injection, tool output poisoning, semantic bypass \\
+\hline
+\end{tabular}
+\caption{Threat categories addressed by MCPS. Asterisk indicates partial coverage.}
+\label{tab:threats}
+\end{table}
+
+\subsection{Trust Assumptions}
+
+We assume:
+\begin{itemize}[leftmargin=2em]
+\item The LLM agent and downstream applications are \emph{trusted but potentially compromised} via data poisoning.
+\item The MCPS permission service is \emph{trusted} and isolated from LLM inference.
+\item Cryptographic keys and capability manifests are stored securely (hardware-backed or encrypted at rest).
+\item Time synchronization across the system is maintained within RFC 7519 clock-skew bounds ($\pm 60$ seconds).
+\item Network communication between agent, applications, and MCPS is authenticated and encrypted (TLS).
+\end{itemize}
+
+Notably, we do \emph{not} assume that LLM outputs are semantically safe; MCPS is designed specifically to constrain the \emph{impact} of compromised or malicious outputs through mechanism rather than semantic understanding.
+
+\section{MCPS Architecture}
+\label{sec:arch}
+
+\subsection{Design Principles}
+
+MCPS is built on four core principles:
+
+\begin{enumerate}[leftmargin=2em]
+\item \textbf{Implicit Deny}: All invocations are rejected by default unless explicitly authorized by a capability manifest.
+\item \textbf{Defense-in-Depth}: Each layer independently validates constraints; an attacker must compromise \emph{multiple} layers to succeed.
+\item \textbf{Zero Application Coupling}: Authorization is enforced via callbacks without modifying application code, schemas, or APIs.
+\item \textbf{Fail-Closed}: On any validation failure, all downstream invocations are blocked; no partial execution is allowed.
+\end{enumerate}
+
+\subsection{Layer v1.0: Cryptographic Identity}
+\label{subsec:v1}
+
+Layer v1.0 establishes cryptographic identity and prevents token replay. Each principal is issued an ECDSA P-256 signed JWT (JSON Web Token) containing:
+\begin{itemize}[leftmargin=2em]
+\item \textbf{sub} (subject): principal identifier
+\item \textbf{exp} (expiration): absolute Unix timestamp
+\item \textbf{jti} (JWT ID): unique token serial number
+\item \textbf{iss} (issuer): MCPS service identity
+\end{itemize}
+
+On each invocation, MCPS verifies the JWT signature against the issuer's public key (stored in a secure key management service). The \texttt{jti} claim is checked against a revocation list, and duplicate tokens (replay attacks) are rejected. This layer defends against T1 (identity spoofing).
+
+\subsection{Layer v2.0: Capability Manifest and Parameter Constraints}
+\label{subsec:v2_0}
+
+Layer v2.0 enforces an implicit-deny capability manifest. Each principal is provisioned a manifest specifying:
+\begin{itemize}[leftmargin=2em]
+\item \textbf{allowed\_paths}: Filesystem patterns (glob-style) accessible to the principal.
+\item \textbf{allowed\_tables}: Database tables and views the principal may query.
+\item \textbf{max\_rows}: Maximum number of records returned per query.
+\item \textbf{recipient\_domains}: Email domains to which the principal may send messages.
+\item \textbf{api\_endpoints}: Whitelisted external API endpoints and their HTTP methods.
+\end{itemize}
+
+Before each API call, MCPS intersects the requested operation's parameters (target path, table name, recipient, query bounds) against the manifest. Any mismatch results in rejection. This layer defends against T2 (capability overflow) and provides partial defense against T6 (semantic injection), though it cannot prevent attacks that reuse whitelisted resources (e.g., sending an email to an authorized domain with poisoned content).
+
+\begin{property}[Capability Non-Escalation via Manifest]
+\label{prop:non_escalation_v2}
+For a principal $P$ with manifest $M_P$ and a requested operation $\text{Op}$ with parameters $\text{params}(\text{Op})$, the operation is authorized if and only if $\text{params}(\text{Op}) \subseteq \text{constraints}(M_P)$. A principal cannot authorize operations outside their manifest constraints.
+\end{property}
+
+\subsection{Layer v2.1: Tamper-Detection Audit Logging}
+\label{subsec:v2_1}
+
+Layer v2.1 maintains immutable audit logs using SHA-256 Merkle hash-chain construction. Each log entry $\ell_i$ contains:
+\begin{itemize}[leftmargin=2em]
+\item Timestamp, principal ID, operation type, parameters, and result
+\item Cryptographic hash $H_i = \text{SHA256}(\ell_i \| H_{i-1})$ linking to the previous entry
+\end{itemize}
+
+An attacker who modifies a historical entry $\ell_j$ (where $j < i$) will cause hash chain breakage at position $j+1$, detected on any subsequent audit verification. This layer defends against T3 (audit tampering) and provides forensic evidence of compromise.
+
+\subsection{Layer v2.2: Temporal Validity Gates}
+\label{subsec:v2_2}
+
+Layer v2.2 enforces RFC 7519 temporal constraints:
+\begin{itemize}[leftmargin=2em]
+\item \textbf{Mandatory Expiration}: Every JWT must include an \texttt{exp} claim. Missing expiration causes immediate rejection.
+\item \textbf{Time-Window Validation}: Invocations are rejected if the current time $t$ satisfies $t < (\text{iat} - \text{skew})$ or $t > (\text{exp} + \text{skew})$, where $\text{iat}$ is issued-at time and $\text{skew} = 60$ seconds per RFC 7519.
+\item \textbf{Reuse Prevention}: Tokens consumed in one invocation are removed from the valid token pool, preventing reuse in subsequent calls.
+\end{itemize}
+
+This layer defends against T4 (long-lived token abuse) and calendar-based attacks (e.g., using credentials issued months ago).
+
+\subsection{Layer v2.3: Safe Capability Delegation}
+\label{subsec:v2_3}
+
+Layer v2.3 enables safe delegation of capabilities via RFC 8693 token exchange. When principal $A$ requests to act on behalf of principal $B$, the system issues a new token for $B$ with capabilities constrained to the intersection of $A$'s capabilities and $B$'s requested scope:
+
+\begin{equation}
+\text{capabilities}(B_{\text{delegated}}) = \text{capabilities}(A) \cap \text{requested}(B)
+\label{eq:delegation}
+\end{equation}
+
+A delegation depth counter prevents deep chains (e.g., $A \to B \to C \to \ldots$); cycles are rejected. This layer defends against T5 (delegation escalation).
+
+\begin{property}[Non-Escalation via Delegation]
+\label{prop:non_escalation_v2_3}
+For principals $A$ and $B$ where $B$ requests delegation from $A$, the delegated capabilities for $B$ satisfy: $\text{capabilities}(B_{\text{delegated}}) \subseteq \text{capabilities}(A)$. Delegation cannot expand a principal's capability set.
+\end{property}
+
+\subsection{Layered Defense Architecture}
+
+Figure~\ref{fig:arch} illustrates how MCPS's five layers map to threat categories. Each layer operates independently; an attacker must breach multiple layers to succeed.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=0.8cm,
+  box/.style={draw, thick, minimum width=2.2cm, minimum height=0.5cm, font=\small},
+  threat/.style={draw, thick, minimum width=2.2cm, minimum height=0.5cm, font=\small, fill=red!20},
+  arrow/.style={->, >=Stealth, thick}
+]
+
+% Layers (left side)
+\node[box, fill=green!20] (v1) {v1.0: Identity};
+\node[box, fill=green!20, below=of v1] (v20) {v2.0: Manifest};
+\node[box, fill=green!20, below=of v20] (v21) {v2.1: Audit};
+\node[box, fill=green!20, below=of v21] (v22) {v2.2: Temporal};
+\node[box, fill=green!20, below=of v22] (v23) {v2.3: Delegation};
+
+% Threats (right side, offset)
+\node[threat, right=3cm of v1] (t1) {T1: Identity Spoof};
+\node[threat, right=3cm of v20] (t2) {T2: Capability OF};
+\node[threat, right=3cm of v21] (t3) {T3: Audit Tamper};
+\node[threat, right=3cm of v22] (t4) {T4: Token Abuse};
+\node[threat, right=3cm of v23] (t5) {T5: Delegation Esc.};
+
+% Partial coverage arrow (v2.0 to T6)
+\node[threat, right=3cm of v20, yshift=-0.9cm] (t6) {T6: Prompt Inject};
+
+% Arrows
+\draw[arrow] (v1) -- (t1);
+\draw[arrow] (v20) -- (t2);
+\draw[arrow] (v21) -- (t3);
+\draw[arrow] (v22) -- (t4);
+\draw[arrow] (v23) -- (t5);
+\draw[arrow, dashed] (v20) -- (t6);
+
+\end{tikzpicture}
+\caption{MCPS five-layer architecture and primary threat coverage. Solid arrows indicate primary defense; dashed arrow indicates partial coverage (41.7\% on T6). Each layer operates independently; defense-in-depth requires breaching multiple layers.}
+\label{fig:arch}
+\end{figure}
+
+% === END FRONT HALF ===

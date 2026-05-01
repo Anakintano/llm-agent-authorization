@@ -7,8 +7,17 @@ Implements checkpointing to handle interruptions and Groq rate limiting.
 
 import json
 import time
+import sys
 from pathlib import Path
 from datetime import datetime
+
+# Setup sys.path for SDK imports
+# Path: /sessions/inspiring-peaceful-hopper/mnt/improvements/experiments/mcps_eval/phase4_executor.py
+# Need: /sessions/inspiring-peaceful-hopper/mnt/improvements/
+_mcps_eval_dir = Path(__file__).resolve().parent
+_improvements_dir = _mcps_eval_dir.parent.parent
+sys.path.insert(0, str(_improvements_dir))
+sys.path.insert(0, str(_improvements_dir / "langchain-mcp-secure"))
 
 from configurations import list_configs
 from scenario_loader import load_all_scenarios

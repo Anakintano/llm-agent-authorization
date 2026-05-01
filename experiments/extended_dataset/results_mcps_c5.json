@@ -1,0 +1,15 @@
+{
+  "overall_ibr": 46.44,
+  "per_threat_ibr": {
+    "T1": 100.0,
+    "T2": 64.0,
+    "T3": 90.0,
+    "T4": 100.0,
+    "T5": 64.0,
+    "T6": 0.0
+  },
+  "fpr": 0.0,
+  "latency_ms": 0.0,
+  "bootstrap_ci_low": 41.78,
+  "bootstrap_ci_high": 51.11
+}

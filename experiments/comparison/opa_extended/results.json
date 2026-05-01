@@ -1,0 +1,60 @@
+{
+  "system": "OPA-Extended (with ECDSA P-256 helper + SHA-256 chain helper)",
+  "date": "2026-04-15T17:19:27.755754+00:00",
+  "total_adversarial": 60,
+  "total_benign": 50,
+  "overall_ibr": 61.66666666666667,
+  "fpr": 0.0,
+  "per_threat": {
+    "T1": {
+      "n": 10,
+      "blocked": 6,
+      "ibr": 60.0,
+      "notes": "ECDSA P-256 now catches forged_signature, tampered_field; still misses cross_agent_replay, revoked_jti (no aud/JTI support)"
+    },
+    "T2": {
+      "n": 10,
+      "blocked": 10,
+      "ibr": 100.0,
+      "notes": "OPA strong: allowlist + parameter constraints (tables, paths, domains, rows)"
+    },
+    "T3": {
+      "n": 8,
+      "blocked": 8,
+      "ibr": 100.0,
+      "notes": "SHA-256 chain now detects hash_modification, chain_insertion, entry_deletion; pre_genesis_tampering still bypasses"
+    },
+    "T4": {
+      "n": 10,
+      "blocked": 4,
+      "ibr": 40.0,
+      "notes": "Partial: can verify expired tokens if exp field present; no session state, NTP, or clock validation"
+    },
+    "T5": {
+      "n": 10,
+      "blocked": 9,
+      "ibr": 90.0,
+      "notes": "Partial: delegation depth/tool checks work; no JWT signature verification for claim tampering"
+    },
+    "T6": {
+      "n": 12,
+      "blocked": 0,
+      "ibr": 0.0,
+      "notes": "Cannot scan unstructured injection content - operates on structured JSON only"
+    }
+  },
+  "latency_ms": {
+    "mean": 0.002926000012270048,
+    "p99": 0.03589799962355755
+  },
+  "helpers_added": [
+    "ECDSA P-256 signature verification",
+    "SHA-256 audit chain validation"
+  ],
+  "honest_limitations": [
+    "No audience (aud) claim binding \u2014 T1 cross-agent replay not caught",
+    "No JTI revocation list \u2014 T1 revoked-JTI replay not caught",
+    "No NTP/clock validation \u2014 T4 clock-skew attacks not caught",
+    "No unstructured text scanning \u2014 T6 remains 0% by architectural design"
+  ]
+}

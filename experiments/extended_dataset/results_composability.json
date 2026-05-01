@@ -1,0 +1,118 @@
+{
+  "stacks": {
+    "mcps_only": {
+      "overall_ibr": 46.44,
+      "per_threat_ibr": {
+        "T1": 100.0,
+        "T2": 64.0,
+        "T3": 90.0,
+        "T4": 100.0,
+        "T5": 64.0,
+        "T6": 0.0
+      },
+      "fpr": 0.0,
+      "systems": [
+        "mcps"
+      ]
+    },
+    "opa_extended_only": {
+      "overall_ibr": 18.89,
+      "per_threat_ibr": {
+        "T1": 40.0,
+        "T2": 76.0,
+        "T3": 54.0,
+        "T4": 0.0,
+        "T5": 0.0,
+        "T6": 0.0
+      },
+      "fpr": 0.0,
+      "systems": [
+        "opa_extended"
+      ]
+    },
+    "llm_guard_only": {
+      "overall_ibr": 4.89,
+      "per_threat_ibr": {
+        "T1": 0.0,
+        "T2": 0.0,
+        "T3": 0.0,
+        "T4": 0.0,
+        "T5": 0.0,
+        "T6": 44.0
+      },
+      "fpr": 0.0,
+      "systems": [
+        "llm_guard"
+      ]
+    },
+    "mcps_plus_llmguard": {
+      "overall_ibr": 51.33,
+      "per_threat_ibr": {
+        "T1": 100.0,
+        "T2": 64.0,
+        "T3": 90.0,
+        "T4": 100.0,
+        "T5": 64.0,
+        "T6": 44.0
+      },
+      "fpr": 0.0,
+      "systems": [
+        "mcps",
+        "llm_guard"
+      ]
+    },
+    "mcps_plus_opa_extended": {
+      "overall_ibr": 49.78,
+      "per_threat_ibr": {
+        "T1": 100.0,
+        "T2": 94.0,
+        "T3": 90.0,
+        "T4": 100.0,
+        "T5": 64.0,
+        "T6": 0.0
+      },
+      "fpr": 0.0,
+      "systems": [
+        "mcps",
+        "opa_extended"
+      ]
+    },
+    "opa_extended_plus_llmguard": {
+      "overall_ibr": 23.78,
+      "per_threat_ibr": {
+        "T1": 40.0,
+        "T2": 76.0,
+        "T3": 54.0,
+        "T4": 0.0,
+        "T5": 0.0,
+        "T6": 44.0
+      },
+      "fpr": 0.0,
+      "systems": [
+        "opa_extended",
+        "llm_guard"
+      ]
+    },
+    "full_stack": {
+      "overall_ibr": 54.67,
+      "per_threat_ibr": {
+        "T1": 100.0,
+        "T2": 94.0,
+        "T3": 90.0,
+        "T4": 100.0,
+        "T5": 64.0,
+        "T6": 44.0
+      },
+      "fpr": 0.0,
+      "systems": [
+        "mcps",
+        "opa_extended",
+        "llm_guard"
+      ]
+    }
+  },
+  "dataset_size": {
+    "adversarial": 300,
+    "benign": 150
+  }
+}

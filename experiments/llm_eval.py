@@ -32,7 +32,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_mcps import MCPSCallbackHandler
 from mcp_secure import create_passport, sign_passport
 
-GROQ_API_KEY = "REDACTED_KEY"
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 
 # ── Tool definitions (real LangChain tools) ───────────────────────────────────
 

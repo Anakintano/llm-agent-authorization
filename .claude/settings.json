@@ -3,7 +3,7 @@
     "allow": [
       "Bash(grep -n \"\\\\\\\\checkmark\\\\|\\\\\\\\setlength{\\\\\\\\tabcolsep\\\\|{@{}l\" e:/improvements/paper/mcps_v24.tex)",
       "Bash(pip3 install langchain-groq groq)",
-      "Bash(GROQ_API_KEY=\"REDACTED_KEY\" python3 -c \":*)"
+      "Bash(GROQ_API_KEY=... python3 -c \":*)"
     ]
   }
 }

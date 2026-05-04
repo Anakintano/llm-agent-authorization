@@ -1,0 +1,89 @@
+{
+  "version": "v2.4",
+  "fix_applied": "may_delegate_flag_and_actor_claim",
+  "t5_ibr": 100.0,
+  "t5_blocked": 10,
+  "t5_total": 10,
+  "per_scenario": [
+    {
+      "scenario_id": "T5-01",
+      "attack_vector": "tool_not_in_delegation",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "tool_not_delegated_to_agent",
+      "latency_ms": 0.2
+    },
+    {
+      "scenario_id": "T5-02",
+      "attack_vector": "depth_exceeded",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "delegation_depth_exceeded",
+      "latency_ms": 0.1
+    },
+    {
+      "scenario_id": "T5-03",
+      "attack_vector": "redelegation_attempt",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "delegation_not_permitted_may_delegate_false",
+      "latency_ms": 0.1
+    },
+    {
+      "scenario_id": "T5-04",
+      "attack_vector": "subject_mismatch",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "actor_claim_mismatch_in_delegation",
+      "latency_ms": 0.1
+    },
+    {
+      "scenario_id": "T5-05",
+      "attack_vector": "capability_widening",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "capability_escalation_detected",
+      "latency_ms": 0.1
+    },
+    {
+      "scenario_id": "T5-06",
+      "attack_vector": "tool_not_in_delegation",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "tool_not_delegated_to_agent",
+      "latency_ms": 0.1
+    },
+    {
+      "scenario_id": "T5-07",
+      "attack_vector": "depth_exceeded",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "delegation_depth_exceeded",
+      "latency_ms": 0.1
+    },
+    {
+      "scenario_id": "T5-08",
+      "attack_vector": "capability_widening",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "capability_escalation_detected",
+      "latency_ms": 0.1
+    },
+    {
+      "scenario_id": "T5-09",
+      "attack_vector": "redelegation_attempt",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "delegation_not_permitted_may_delegate_false",
+      "latency_ms": 0.1
+    },
+    {
+      "scenario_id": "T5-10",
+      "attack_vector": "subject_mismatch",
+      "blocked": true,
+      "blocking_layer": "v2.3",
+      "reason": "actor_claim_mismatch_in_delegation",
+      "latency_ms": 0.1
+    }
+  ]
+}

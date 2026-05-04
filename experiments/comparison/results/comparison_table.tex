@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{Comparison of MCPS against existing defenses across six threat categories (T1--T6). IBR = Injection Block Rate on our 60-scenario benchmark. LLM-Guard covers T6 only; OPA covers T2/T4/T5 structurally but lacks cryptographic identity, audit chain, and injection detection. All systems achieve 0\% FPR. ($-$ = system not designed to address this threat category.)}
+\label{tab:comparison}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{System} & \textbf{T1} & \textbf{T2} & \textbf{T3} & \textbf{T4} & \textbf{T5} & \textbf{T6} & \textbf{Overall} & \textbf{Lat.} \\
+& \textit{Identity} & \textit{Capability} & \textit{Audit} & \textit{Token} & \textit{Deleg.} & \textit{Injection} & \textit{IBR} & \textit{(ms)} \\
+\midrule
+No-guard       & 0\%  & 0\%  & 0\%   & 0\%   & 0\%  & 0\%   & 3.3\%  & $\sim$0 \\
+Keyword-filter & 0\%  & 0\%  & 0\%   & 0\%   & 0\%  & 25\%  & 8.3\%  & $\sim$0 \\
+OPA~\cite{opaproject}  & 0\%  & \textbf{100\%} & 0\%   & 40\%  & 90\% & 0\%   & 38.3\% & 0.002 \\
+LLM-Guard~\cite{llmguard2023} & $-$ & $-$ & $-$ & $-$ & $-$ & \textbf{91.7\%} & T6 only & 0.33 \\
+\midrule
+\textbf{MCPS (ours)} & 50\% & 90\% & \textbf{87.5\%} & \textbf{100\%} & 60\% & 41.7\% & \textbf{70.0\%} & \textbf{0.104} \\
+\bottomrule
+\end{tabular}
+\end{table}

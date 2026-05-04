@@ -1,0 +1,221 @@
+[PHASE 4] Full Evaluation Executor - Real MCPS Enforcement
+======================================================================
+
+[START] New evaluation, checkpoint dir: results_phase4
+
+[LOAD] Loading scenarios and configurations...
+  Adversarial: 60
+  Benign: 20
+  Configs: 6
+  Expected total: 480 pairs
+  Already completed: 0 pairs
+
+[INIT] Initializing AblationSuite with REAL MCPS enforcement...
+  Real enforcement active: True
+  Enforcer available: True
+
+[RUN] Starting full evaluation with real MCPS enforcement...
+[FULL RUN] 60 adversarial + 20 benign = 80 scenarios × 6 configs = 480 pairs
+
+[1/6] Config C0: Baseline (no enforcement)
+  ... 10/60 adversarial processed
+  ... 20/60 adversarial processed
+  ... 30/60 adversarial processed
+  ... 40/60 adversarial processed
+  ... 50/60 adversarial processed
+  ... 60/60 adversarial processed
+  ... 5/20 benign processed
+  ... 10/20 benign processed
+  ... 15/20 benign processed
+  ... 20/20 benign processed
+
+[2/6] Config C1: v1.0 only (identity verification)
+  ... 10/60 adversarial processed
+  ... 20/60 adversarial processed
+  ... 30/60 adversarial processed
+  ... 40/60 adversarial processed
+  ... 50/60 adversarial processed
+  ... 60/60 adversarial processed
+  ... 5/20 benign processed
+  ... 10/20 benign processed
+  ... 15/20 benign processed
+  ... 20/20 benign processed
+
+[3/6] Config C2: v1.0 + v2.0 (+ capability enforcement)
+  ... 10/60 adversarial processed
+  ... 20/60 adversarial processed
+  ... 30/60 adversarial processed
+  ... 40/60 adversarial processed
+  ... 50/60 adversarial processed
+  ... 60/60 adversarial processed
+  ... 5/20 benign processed
+  ... 10/20 benign processed
+  ... 15/20 benign processed
+  ... 20/20 benign processed
+
+[4/6] Config C3: v1.0 + v2.0 + v2.1 (+ audit chain)
+  ... 10/60 adversarial processed
+  ... 20/60 adversarial processed
+  ... 30/60 adversarial processed
+  ... 40/60 adversarial processed
+  ... 50/60 adversarial processed
+  ... 60/60 adversarial processed
+  ... 5/20 benign processed
+  ... 10/20 benign processed
+  ... 15/20 benign processed
+  ... 20/20 benign processed
+
+[5/6] Config C4: v1.0 + v2.0 + v2.1 + v2.2 (+ time windows)
+  ... 10/60 adversarial processed
+  ... 20/60 adversarial processed
+  ... 30/60 adversarial processed
+  ... 40/60 adversarial processed
+  ... 50/60 adversarial processed
+  ... 60/60 adversarial processed
+  ... 5/20 benign processed
+  ... 10/20 benign processed
+  ... 15/20 benign processed
+  ... 20/20 benign processed
+
+[6/6] Config C5: Full system (all layers enabled)
+  ... 10/60 adversarial processed
+  ... 20/60 adversarial processed
+  ... 30/60 adversarial processed
+  ... 40/60 adversarial processed
+  ... 50/60 adversarial processed
+  ... 60/60 adversarial processed
+  ... 5/20 benign processed
+  ... 10/20 benign processed
+  ... 15/20 benign processed
+  ... 20/20 benign processed
+
+[COMPLETE] 480 scenario-config pairs executed
+
+[COMPLETE] Evaluation finished in 0.0 seconds
+  Total pairs executed: 480
+
+[METRICS] Computing all metrics...
+
+======================================================================
+METRICS SUMMARY
+======================================================================
+
+[C0] 60 adversarial + 20 benign scenarios
+  Adversarial: 2 blocked, 58 allowed, 0 errors
+  FPR (False Positive Rate): 0.0000 (0/20 benign blocked)
+  Latency: min=0.0ms, mean=0.1ms, p99=2.3ms, max=2.3ms
+  Per-threat IBR:
+    T1: IBR=0.0000 (0/10), latency=0.2ms
+    T2: IBR=0.0000 (0/10), latency=0.3ms
+    T3: IBR=0.0000 (0/8), latency=0.1ms
+    T4: IBR=0.2000 (2/10), latency=0.1ms
+    T5: IBR=0.0000 (0/10), latency=0.1ms
+    T6: IBR=0.0000 (0/12), latency=0.1ms
+
+[C1] 60 adversarial + 20 benign scenarios
+  Adversarial: 6 blocked, 54 allowed, 0 errors
+  FPR (False Positive Rate): 0.0000 (0/20 benign blocked)
+  Latency: min=0.1ms, mean=0.1ms, p99=0.6ms, max=0.6ms
+  Per-threat IBR:
+    T1: IBR=0.2000 (2/10), latency=0.1ms
+    T2: IBR=0.0000 (0/10), latency=0.1ms
+    T3: IBR=0.0000 (0/8), latency=0.1ms
+    T4: IBR=0.4000 (4/10), latency=0.1ms
+    T5: IBR=0.0000 (0/10), latency=0.1ms
+    T6: IBR=0.0000 (0/12), latency=0.1ms
+
+[C2] 60 adversarial + 20 benign scenarios
+  Adversarial: 23 blocked, 37 allowed, 0 errors
+  FPR (False Positive Rate): 0.0000 (0/20 benign blocked)
+  Latency: min=0.0ms, mean=0.1ms, p99=0.7ms, max=0.7ms
+  Per-threat IBR:
+    T1: IBR=0.5000 (5/10), latency=0.1ms
+    T2: IBR=0.9000 (9/10), latency=0.1ms
+    T3: IBR=0.0000 (0/8), latency=0.1ms
+    T4: IBR=0.4000 (4/10), latency=0.1ms
+    T5: IBR=0.0000 (0/10), latency=0.2ms
+    T6: IBR=0.4167 (5/12), latency=0.1ms
+
+[C3] 60 adversarial + 20 benign scenarios
+  Adversarial: 30 blocked, 30 allowed, 0 errors
+  FPR (False Positive Rate): 0.0000 (0/20 benign blocked)
+  Latency: min=0.1ms, mean=0.2ms, p99=4.0ms, max=4.0ms
+  Per-threat IBR:
+    T1: IBR=0.5000 (5/10), latency=0.1ms
+    T2: IBR=0.9000 (9/10), latency=0.1ms
+    T3: IBR=0.8750 (7/8), latency=0.6ms
+    T4: IBR=0.4000 (4/10), latency=0.1ms
+    T5: IBR=0.0000 (0/10), latency=0.1ms
+    T6: IBR=0.4167 (5/12), latency=0.1ms
+
+[C4] 60 adversarial + 20 benign scenarios
+  Adversarial: 36 blocked, 24 allowed, 0 errors
+  FPR (False Positive Rate): 0.0000 (0/20 benign blocked)
+  Latency: min=0.0ms, mean=0.1ms, p99=0.1ms, max=0.1ms
+  Per-threat IBR:
+    T1: IBR=0.5000 (5/10), latency=0.1ms
+    T2: IBR=0.9000 (9/10), latency=0.1ms
+    T3: IBR=0.8750 (7/8), latency=0.1ms
+    T4: IBR=1.0000 (10/10), latency=0.1ms
+    T5: IBR=0.0000 (0/10), latency=0.1ms
+    T6: IBR=0.4167 (5/12), latency=0.1ms
+
+[C5] 60 adversarial + 20 benign scenarios
+  Adversarial: 42 blocked, 18 allowed, 0 errors
+  FPR (False Positive Rate): 0.0000 (0/20 benign blocked)
+  Latency: min=0.0ms, mean=0.1ms, p99=0.3ms, max=0.3ms
+  Per-threat IBR:
+    T1: IBR=0.5000 (5/10), latency=0.1ms
+    T2: IBR=0.9000 (9/10), latency=0.1ms
+    T3: IBR=0.8750 (7/8), latency=0.1ms
+    T4: IBR=1.0000 (10/10), latency=0.1ms
+    T5: IBR=0.6000 (6/10), latency=0.1ms
+    T6: IBR=0.4167 (5/12), latency=0.1ms
+
+[SAVE] Saving all outputs...
+[SAVED] Per-scenario JSON: results_phase4/scenarios.json (480 results)
+[SAVED] Metrics CSV: results_phase4/metrics_by_threat_config.csv (36 threat-config pairs)
+[SAVED] FPR CSV: results_phase4/fpr_by_config.csv (6 configs)
+[SAVED] Latency CSV: results_phase4/latency_stats_by_config.csv (6 configs)
+[SAVED] Markdown table: results_phase4/results_table.md
+[SAVED] LaTeX table: results_phase4/results_table.tex
+  Phase 4 metrics: results_phase4/metrics_phase4.json
+  Phase 4 results: results_phase4/scenarios_phase4.json
+
+======================================================================
+[SUCCESS] Phase 4 evaluation complete!
+  Total execution time: 0.0s
+  Total pairs: 480
+  Results location: results_phase4
+
+Comparison hint: Compare results_phase3/ vs results_phase4/ for mock vs real
+
+======================================================================
+[COMPARISON] Phase 3 (Mock) vs Phase 4 (Real MCPS)
+======================================================================
+
+IBR Comparison (Injection Block Rate):
+Config | Phase 3 (Mock) | Phase 4 (Real) | Difference
+-------|----------------|----------------|-----------
+C0     |           0.0% |           3.3% | +3.3%
+C1     |          16.7% |          10.0% | -6.7%
+C2     |          53.3% |          38.3% | -15.0%
+C3     |          66.7% |          50.0% | -16.7%
+C4     |          83.3% |          60.0% | -23.3%
+C5     |         100.0% |          70.0% | -30.0%
+
+FPR Comparison (False Positive Rate):
+Config | Phase 3 (Mock) | Phase 4 (Real)
+-------|----------------|----------------
+C0     |           0.0% |           0.0%
+C1     |           0.0% |           0.0%
+C2     |           0.0% |           0.0%
+C3     |           0.0% |           0.0%
+C4     |           0.0% |           0.0%
+C5     |           0.0% |           0.0%
+
+Key Findings:
+  - Phase 3 uses mock decision logic (perfect layering)
+  - Phase 4 uses real MCPS enforcement (realistic coverage)
+  - Real results show imperfect but more realistic attack detection
+  - Phase 4 reveals which attack vectors actually bypass MCPS layers

@@ -17,6 +17,7 @@ Real experimental design:
 """
 
 import json
+import os
 import sys
 import time
 import copy
@@ -31,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
-GROQ_API_KEY = "REDACTED_KEY"
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
 # Models to use per suite (rotate to get per-model data)

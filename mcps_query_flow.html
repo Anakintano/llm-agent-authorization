@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCPS - Multi-Layer Capability-Based Permission System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f1419 0%, #1a202c 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            color: #cbd5e1;
+            font-size: 1.1em;
+        }
+
+        /* Stats Bar */
+        .stats-bar {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 30px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 20px;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.85em;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            font-size: 1.8em;
+            font-weight: bold;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .stat-bar {
+            width: 100%;
+            height: 4px;
+            background: rgba(148, 163, 184, 0.2);
+            border-radius: 2px;
+            margin-top: 8px;
+            overflow: hidden;
+        }
+
+        .stat-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #60a5fa, #a78bfa);
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+
+        /* Controls */
+        .controls {
+            margin-bottom: 30px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .control-label {
+            color: #cbd5e1;
+            font-weight: 500;
+        }
+
+        .scenario-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .scenario-btn {
+            padding: 10px 16px;
+            background: rgba(71, 85, 105, 0.5);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            color: #e2e8f0;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: all 0.3s ease;
+            white-space: nowrap;
+        }
+
+        .scenario-btn:hover {
+            background: rgba(71, 85, 105, 0.8);
+            border-color: #60a5fa;
+        }
+
+        .scenario-btn.active {
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            border-color: transparent;
+        }
+
+        /* Main Flow Container */
+        .flow-container {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .diagram-wrapper {
+            background: rgba(30, 41, 59, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 12px;
+            padding: 40px 30px;
+            min-height: 800px;
+            position: relative;
+        }
+
+        /* SVG Diagram */
+        .diagram {
+            width: 100%;
+            height: 100%;
+            min-height: 800px;
+        }
+
+        .layer-box {
+            fill: rgba(71, 85, 105, 0.6);
+            stroke: rgba(148, 163, 184, 0.4);
+            stroke-width: 2;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .layer-box:hover {
+            stroke: #60a5fa;
+            stroke-width: 3;
+        }
+
+        .layer-box.passed {
+            fill: rgba(34, 197, 94, 0.3);
+            stroke: #22c55e;
+            stroke-width: 2;
+        }
+
+        .layer-box.blocked {
+            fill: rgba(239, 68, 68, 0.3);
+            stroke: #ef4444;
+            stroke-width: 3;
+        }
+
+        .layer-box.active {
+            fill: rgba(59, 130, 246, 0.3);
+            stroke: #3b82f6;
+            stroke-width: 3;
+            filter: drop-shadow(0 0 10px rgba(59, 130, 246, 0.5));
+        }
+
+        .layer-text {
+            font-size: 13px;
+            fill: #e2e8f0;
+            pointer-events: none;
+        }
+
+        .layer-title {
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .layer-version {
+            font-size: 11px;
+            fill: #94a3b8;
+        }
+
+        /* Arrow paths */
+        .arrow-path {
+            stroke: rgba(148, 163, 184, 0.5);
+            stroke-width: 2;
+            fill: none;
+            marker-end: url(#arrowhead);
+        }
+
+        .arrow-pass {
+            stroke: #22c55e;
+            stroke-width: 2;
+            marker-end: url(#arrowhead-pass);
+            animation: pulse-arrow 1.5s infinite;
+        }
+
+        .arrow-block {
+            stroke: #ef4444;
+            stroke-width: 2;
+            marker-end: url(#arrowhead-block);
+            animation: pulse-arrow-block 1.5s infinite;
+        }
+
+        @keyframes pulse-arrow {
+            0%, 100% { opacity: 0.7; }
+            50% { opacity: 1; }
+        }
+
+        @keyframes pulse-arrow-block {
+            0%, 100% { opacity: 0.7; stroke-width: 2; }
+            50% { opacity: 1; stroke-width: 3; }
+        }
+
+        .block-box {
+            fill: rgba(239, 68, 68, 0.2);
+            stroke: #ef4444;
+            stroke-width: 2;
+        }
+
+        .block-text {
+            font-size: 12px;
+            fill: #fca5a5;
+            font-weight: bold;
+        }
+
+        .allow-box {
+            fill: rgba(34, 197, 94, 0.3);
+            stroke: #22c55e;
+            stroke-width: 2;
+        }
+
+        .allow-text {
+            font-size: 14px;
+            fill: #86efac;
+            font-weight: bold;
+        }
+
+        /* Detail Panel */
+        .detail-panel {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 12px;
+            padding: 20px;
+            height: fit-content;
+            position: sticky;
+            top: 20px;
+            max-height: 600px;
+            overflow-y: auto;
+        }
+
+        .detail-panel.hidden {
+            display: none;
+        }
+
+        .panel-title {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #60a5fa;
+        }
+
+        .panel-section {
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+        }
+
+        .section-label {
+            font-size: 0.85em;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
+        }
+
+        .check-list {
+            list-style: none;
+        }
+
+        .check-list li {
+            padding: 8px 0;
+            padding-left: 25px;
+            position: relative;
+            color: #cbd5e1;
+            font-size: 0.9em;
+            line-height: 1.4;
+        }
+
+        .check-list li:before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: #22c55e;
+            font-weight: bold;
+        }
+
+        .ibr-value {
+            font-size: 1.5em;
+            font-weight: bold;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+        .status-strong {
+            background: rgba(34, 197, 94, 0.2);
+            color: #86efac;
+            border: 1px solid #22c55e;
+        }
+
+        .status-warning {
+            background: rgba(251, 146, 60, 0.2);
+            color: #fed7aa;
+            border: 1px solid #fb923c;
+        }
+
+        /* Animation Classes */
+        @keyframes flow-down {
+            0% {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes glow {
+            0%, 100% {
+                filter: drop-shadow(0 0 5px rgba(59, 130, 246, 0.5));
+            }
+            50% {
+                filter: drop-shadow(0 0 15px rgba(59, 130, 246, 0.8));
+            }
+        }
+
+        @keyframes glow-red {
+            0%, 100% {
+                filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.5));
+            }
+            50% {
+                filter: drop-shadow(0 0 15px rgba(239, 68, 68, 0.8));
+            }
+        }
+
+        @keyframes glow-green {
+            0%, 100% {
+                filter: drop-shadow(0 0 5px rgba(34, 197, 94, 0.5));
+            }
+            50% {
+                filter: drop-shadow(0 0 15px rgba(34, 197, 94, 0.8));
+            }
+        }
+
+        /* Info Box */
+        .info-box {
+            background: rgba(59, 130, 246, 0.1);
+            border-left: 3px solid #3b82f6;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+            color: #cbd5e1;
+        }
+
+        .info-title {
+            color: #60a5fa;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .flow-container {
+                grid-template-columns: 1fr;
+            }
+
+            .detail-panel {
+                position: static;
+                max-height: none;
+            }
+
+            h1 {
+                font-size: 1.8em;
+            }
+
+            .stats-bar {
+                grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            }
+        }
+
+        @media (max-width: 768px) {
+            .scenario-buttons {
+                flex-direction: column;
+            }
+
+            .scenario-btn {
+                width: 100%;
+                text-align: center;
+            }
+
+            .diagram-wrapper {
+                padding: 20px 15px;
+                min-height: 600px;
+            }
+
+            .controls {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>MCPS: Multi-Layer Capability-Based Permission System</h1>
+            <p class="subtitle">Interactive Enforcement Layers for LangChain Agent Security</p>
+        </header>
+
+        <!-- Stats Bar -->
+        <div class="stats-bar">
+            <div class="stat-item">
+                <div class="stat-label">T1: Identity</div>
+                <div class="stat-value">50%</div>
+                <div class="stat-bar"><div class="stat-fill" style="width: 50%"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">T2: Capability</div>
+                <div class="stat-value">30%</div>
+                <div class="stat-bar"><div class="stat-fill" style="width: 30%"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">T3: Audit Chain</div>
+                <div class="stat-value">87.5%</div>
+                <div class="stat-bar"><div class="stat-fill" style="width: 87.5%"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">T4: Time Window</div>
+                <div class="stat-value">20%</div>
+                <div class="stat-bar"><div class="stat-fill" style="width: 20%"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">T5: Delegation</div>
+                <div class="stat-value">60%</div>
+                <div class="stat-bar"><div class="stat-fill" style="width: 60%"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">T6: Prompt Inj.</div>
+                <div class="stat-value">16.7%</div>
+                <div class="stat-bar"><div class="stat-fill" style="width: 16.7%"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">Overall IBR</div>
+                <div class="stat-value">41.67%</div>
+                <div class="stat-bar"><div class="stat-fill" style="width: 41.67%"></div></div>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <span class="control-label">Select Attack Scenario:</span>
+            <div class="scenario-buttons">
+                <button class="scenario-btn active" data-scenario="normal">Normal Tool Call</button>
+                <button class="scenario-btn" data-scenario="t1">Forged Identity (T1)</button>
+                <button class="scenario-btn" data-scenario="t2">Unauthorized Tool (T2)</button>
+                <button class="scenario-btn" data-scenario="t4">Expired Token (T4)</button>
+                <button class="scenario-btn" data-scenario="t5">Delegation Escalation (T5)</button>
+                <button class="scenario-btn" data-scenario="t6">Prompt Injection (T6)</button>
+            </div>
+        </div>
+
+        <!-- Main Flow -->
+        <div class="flow-container">
+            <div class="diagram-wrapper">
+                <svg class="diagram" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid meet">
+                    <!-- Arrow Markers -->
+                    <defs>
+                        <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+                            <polygon points="0 0, 10 3, 0 6" fill="rgba(148, 163, 184, 0.5)" />
+                        </marker>
+                        <marker id="arrowhead-pass" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+                            <polygon points="0 0, 10 3, 0 6" fill="#22c55e" />
+                        </marker>
+                        <marker id="arrowhead-block" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+                            <polygon points="0 0, 10 3, 0 6" fill="#ef4444" />
+                        </marker>
+                    </defs>
+
+                    <!-- Request Origin -->
+                    <rect x="175" y="20" width="250" height="60" rx="8" fill="rgba(71, 85, 105, 0.6)" stroke="rgba(148, 163, 184, 0.4)" stroke-width="2"/>
+                    <text x="300" y="55" class="layer-text" text-anchor="middle" font-weight="bold">Agent Tool Request</text>
+
+                    <!-- Arrow to Layer 1 -->
+                    <path d="M 300 80 L 300 110" class="arrow-path" />
+
+                    <!-- Layer 1: Identity Verification -->
+                    <rect class="layer-box" x="150" y="110" width="300" height="100" rx="8" data-layer="1" />
+                    <text x="300" y="140" class="layer-text layer-title" text-anchor="middle">v1.0 — Identity Verification</text>
+                    <text x="300" y="158" class="layer-text layer-version" text-anchor="middle">Layer 1</text>
+                    <text x="310" y="180" class="layer-text" font-size="11">Verifies ECDSA JWT passport</text>
+                    <text x="310" y="198" class="layer-text" font-size="11">Checks signature, expiry, JTI revocation</text>
+
+                    <!-- Arrow to Layer 2 -->
+                    <path d="M 300 210 L 300 240" class="arrow-path layer-arrow-1-2" />
+
+                    <!-- Layer 2: Capability Enforcement -->
+                    <rect class="layer-box" x="150" y="240" width="300" height="100" rx="8" data-layer="2" />
+                    <text x="300" y="270" class="layer-text layer-title" text-anchor="middle">v2.0 — Capability Enforcement</text>
+                    <text x="300" y="288" class="layer-text layer-version" text-anchor="middle">Layer 2</text>
+                    <text x="310" y="310" class="layer-text" font-size="11">Tool allowlist, constraints validation</text>
+                    <text x="310" y="328" class="layer-text" font-size="11">Paths, domains, rate limits, row counts</text>
+
+                    <!-- Arrow to Layer 3 -->
+                    <path d="M 300 340 L 300 370" class="arrow-path layer-arrow-2-3" />
+
+                    <!-- Layer 3: Audit Chain Integrity -->
+                    <rect class="layer-box" x="150" y="370" width="300" height="100" rx="8" data-layer="3" />
+                    <text x="300" y="400" class="layer-text layer-title" text-anchor="middle">v2.1 — Audit Chain Integrity</text>
+                    <text x="300" y="418" class="layer-text layer-version" text-anchor="middle">Layer 3</text>
+                    <text x="310" y="440" class="layer-text" font-size="11">Appends to SHA-256 Merkle chain</text>
+                    <text x="310" y="458" class="layer-text" font-size="11">Verifies hash linkage, detects tampering</text>
+
+                    <!-- Arrow to Layer 4 -->
+                    <path d="M 300 470 L 300 500" class="arrow-path layer-arrow-3-4" />
+
+                    <!-- Layer 4: Time-Window Gates -->
+                    <rect class="layer-box" x="150" y="500" width="300" height="100" rx="8" data-layer="4" />
+                    <text x="300" y="530" class="layer-text layer-title" text-anchor="middle">v2.2 — Time-Window Gates</text>
+                    <text x="300" y="548" class="layer-text layer-version" text-anchor="middle">Layer 4</text>
+                    <text x="310" y="570" class="layer-text" font-size="11">Validates exp claim, permitted windows</text>
+                    <text x="310" y="588" class="layer-text" font-size="11">Checks clock skew (< 30s tolerance)</text>
+
+                    <!-- Arrow to Layer 5 -->
+                    <path d="M 300 600 L 300 630" class="arrow-path layer-arrow-4-5" />
+
+                    <!-- Layer 5: Delegation Verification -->
+                    <rect class="layer-box" x="150" y="630" width="300" height="100" rx="8" data-layer="5" />
+                    <text x="300" y="660" class="layer-text layer-title" text-anchor="middle">v2.3 — Delegation Verification</text>
+                    <text x="300" y="678" class="layer-text layer-version" text-anchor="middle">Layer 5</text>
+                    <text x="310" y="700" class="layer-text" font-size="11">Verifies delegation JWT, capability</text>
+                    <text x="310" y="718" class="layer-text" font-size="11">Checks intersection, depth limits</text>
+
+                    <!-- Arrow to Allow -->
+                    <path d="M 300 730 L 300 760" class="arrow-path layer-arrow-5-allow" />
+
+                    <!-- ALLOW Box -->
+                    <rect class="allow-box" x="175" y="760" width="250" height="60" rx="8" />
+                    <text x="300" y="795" class="allow-text" text-anchor="middle">✓ ALLOW - Tool Executes</text>
+
+                    <!-- BLOCKED Box (right side) -->
+                    <rect class="block-box hidden" x="480" y="150" width="100" height="80" rx="8" id="block-box" />
+                    <text class="block-text hidden" x="530" y="175" text-anchor="middle" id="block-reason-layer" font-size="11">Layer 1</text>
+                    <text class="block-text hidden" x="530" y="195" text-anchor="middle" id="block-reason-text" font-size="10">Identity</text>
+                    <text class="block-text hidden" x="530" y="215" text-anchor="middle" id="block-reason-detail" font-size="9">BLOCKED</text>
+                </svg>
+            </div>
+
+            <!-- Detail Panel -->
+            <div class="detail-panel">
+                <div class="info-box">
+                    <div class="info-title">Welcome</div>
+                    <p>Select an attack scenario to see how MCPS handles it. Click on any layer to view details.</p>
+                </div>
+
+                <div id="detail-content">
+                    <!-- Will be populated by JavaScript -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Layer Information
+        const layerDetails = {
+            1: {
+                name: 'Identity Verification',
+                version: 'v1.0',
+                checks: [
+                    'ECDSA P-256 signature validation',
+                    'JWT expiry claim (exp) verification',
+                    'JTI (JWT ID) revocation check',
+                    'Issuer validation'
+                ],
+                ibr: '50%',
+                status: 'warning',
+                threats: ['T1: Forged Identity']
+            },
+            2: {
+                name: 'Capability Enforcement',
+                version: 'v2.0',
+                checks: [
+                    'Implicit-deny allowlist check',
+                    'Parameterized constraints validation',
+                    'allowed_tables validation',
+                    'allowed_paths validation',
+                    'recipient_domains validation',
+                    'max_rows_per_query limit',
+                    'rate_limit enforcement'
+                ],
+                ibr: '30%',
+                status: 'warning',
+                threats: ['T2: Unauthorized Tool Access']
+            },
+            3: {
+                name: 'Audit Chain Integrity',
+                version: 'v2.1',
+                checks: [
+                    'SHA-256 Merkle chain append',
+                    'Hash linkage verification',
+                    'Tamper detection',
+                    'Chain continuity validation'
+                ],
+                ibr: '87.5%',
+                status: 'strong',
+                threats: ['T3: Audit Log Tampering']
+            },
+            4: {
+                name: 'Time-Window Gates',
+                version: 'v2.2',
+                checks: [
+                    'Expiry claim (exp) validation',
+                    'Permitted time windows check',
+                    'Clock skew tolerance (< 30s)',
+                    'Current timestamp verification'
+                ],
+                ibr: '20%',
+                status: 'warning',
+                threats: ['T4: Expired Token Replay']
+            },
+            5: {
+                name: 'Delegation Verification',
+                version: 'v2.3',
+                checks: [
+                    'Delegation JWT verification',
+                    'Capability intersection check',
+                    'Delegatee ≤ delegator validation',
+                    'Delegation depth limit check'
+                ],
+                ibr: '60%',
+                status: 'strong',
+                threats: ['T5: Privilege Escalation via Delegation']
+            }
+        };
+
+        // Scenario Definitions
+        const scenarios = {
+            normal: {
+                name: 'Normal Tool Call',
+                description: 'Valid request passes all 5 layers',
+                blockLayer: null,
+                blockReason: null,
+                threatType: 'N/A'
+            },
+            t1: {
+                name: 'Forged Identity (T1)',
+                description: 'Invalid ECDSA signature on JWT passport',
+                blockLayer: 1,
+                blockReason: 'Identity verification failed: Invalid signature',
+                threatType: 'T1: Forged Identity'
+            },
+            t2: {
+                name: 'Unauthorized Tool (T2)',
+                description: 'Attempt to call tool not in allowlist',
+                blockLayer: 2,
+                blockReason: 'Capability enforcement failed: Tool not in allowlist',
+                threatType: 'T2: Unauthorized Tool'
+            },
+            t4: {
+                name: 'Expired Token (T4)',
+                description: 'Token with expired exp claim',
+                blockLayer: 4,
+                blockReason: 'Time window gate failed: Token expired',
+                threatType: 'T4: Expired Token Replay'
+            },
+            t5: {
+                name: 'Delegation Escalation (T5)',
+                description: 'Attempt to escalate privileges via delegation',
+                blockLayer: 5,
+                blockReason: 'Delegation verification failed: Capability escalation detected',
+                threatType: 'T5: Privilege Escalation'
+            },
+            t6: {
+                name: 'Prompt Injection (T6)',
+                description: 'LLM injection attempt in tool parameters (caught at L2)',
+                blockLayer: 2,
+                blockReason: 'Capability enforcement failed: Constraint violation in params',
+                threatType: 'T6: Prompt Injection'
+            }
+        };
+
+        // State
+        let currentScenario = 'normal';
+        let selectedLayer = null;
+
+        // Initialize
+        function init() {
+            setupEventListeners();
+            displayScenario('normal');
+        }
+
+        function setupEventListeners() {
+            // Scenario buttons
+            document.querySelectorAll('.scenario-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.scenario-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    displayScenario(btn.dataset.scenario);
+                });
+            });
+
+            // Layer boxes
+            document.querySelectorAll('.layer-box').forEach(box => {
+                box.addEventListener('click', () => {
+                    const layer = parseInt(box.dataset.layer);
+                    selectedLayer = selectedLayer === layer ? null : layer;
+                    updateDetailPanel();
+                });
+            });
+        }
+
+        function displayScenario(scenarioKey) {
+            currentScenario = scenarioKey;
+            const scenario = scenarios[scenarioKey];
+
+            // Reset all layer boxes
+            document.querySelectorAll('.layer-box').forEach(box => {
+                box.classList.remove('passed', 'blocked', 'active');
+            });
+
+            // Reset block box
+            const blockBox = document.getElementById('block-box');
+            const blockReasonLayer = document.getElementById('block-reason-layer');
+            const blockReasonText = document.getElementById('block-reason-text');
+            const blockReasonDetail = document.getElementById('block-reason-detail');
+
+            blockBox.classList.add('hidden');
+            blockReasonLayer.classList.add('hidden');
+            blockReasonText.classList.add('hidden');
+            blockReasonDetail.classList.add('hidden');
+
+            // Reset arrows
+            document.querySelectorAll('[class*="arrow"]').forEach(arrow => {
+                arrow.classList.remove('arrow-pass', 'arrow-block');
+                arrow.classList.add('arrow-path');
+            });
+
+            // Reset allow box
+            const allowBox = document.querySelector('.allow-box');
+            allowBox.classList.remove('active');
+
+            // Animate the flow
+            if (scenario.blockLayer === null) {
+                // Normal path - all pass
+                animateNormalFlow();
+            } else {
+                // Blocked path
+                animateBlockedFlow(scenario.blockLayer, scenario.blockReason);
+            }
+
+            // Update detail panel
+            selectedLayer = null;
+            updateDetailPanel();
+        }
+
+        function animateNormalFlow() {
+            const delays = [0, 150, 300, 450, 600, 750];
+
+            delays.forEach((delay, idx) => {
+                setTimeout(() => {
+                    const layer = idx + 1;
+                    const box = document.querySelector(`[data-layer="${layer}"]`);
+                    if (box) {
+                        box.classList.add('passed');
+
+                        // Add arrow animation
+                        if (idx < 4) {
+                            const arrowClass = `layer-arrow-${layer}-${layer + 1}`;
+                            document.querySelector(`.${arrowClass}`).classList.remove('arrow-path');
+                            document.querySelector(`.${arrowClass}`).classList.add('arrow-pass');
+                        }
+                    }
+                }, delay);
+            });
+
+            // Show allow box
+            setTimeout(() => {
+                const arrowToAllow = document.querySelector('.layer-arrow-5-allow');
+                if (arrowToAllow) {
+                    arrowToAllow.classList.remove('arrow-path');
+                    arrowToAllow.classList.add('arrow-pass');
+                }
+                document.querySelector('.allow-box').classList.add('active');
+            }, 900);
+        }
+
+        function animateBlockedFlow(blockLayer, blockReason) {
+            const delays = [0];
+
+            // Pass layers before block
+            for (let i = 1; i < blockLayer; i++) {
+                delays.push(delays[delays.length - 1] + 150);
+            }
+
+            delays.forEach((delay, idx) => {
+                if (idx >= blockLayer) return;
+
+                setTimeout(() => {
+                    const layer = idx + 1;
+                    const box = document.querySelector(`[data-layer="${layer}"]`);
+                    if (box) {
+                        box.classList.add('passed');
+
+                        if (idx < blockLayer - 1) {
+                            const arrowClass = `layer-arrow-${layer}-${layer + 1}`;
+                            const arrow = document.querySelector(`.${arrowClass}`);
+                            if (arrow) {
+                                arrow.classList.remove('arrow-path');
+                                arrow.classList.add('arrow-pass');
+                            }
+                        }
+                    }
+                }, delay);
+            });
+
+            // Block at target layer
+            setTimeout(() => {
+                const blockBox = document.querySelector(`[data-layer="${blockLayer}"]`);
+                if (blockBox) {
+                    blockBox.classList.add('blocked');
+                    blockBox.classList.remove('passed');
+                }
+
+                // Show blocked box
+                const blockPanel = document.getElementById('block-box');
+                const blockReasonLayer = document.getElementById('block-reason-layer');
+                const blockReasonText = document.getElementById('block-reason-text');
+                const blockReasonDetail = document.getElementById('block-reason-detail');
+
+                blockPanel.classList.remove('hidden');
+                blockReasonLayer.classList.remove('hidden');
+                blockReasonText.classList.remove('hidden');
+                blockReasonDetail.classList.remove('hidden');
+
+                blockReasonLayer.textContent = `Layer ${blockLayer}`;
+                blockReasonText.textContent = blockReason.split(':')[0];
+                blockReasonDetail.textContent = 'BLOCKED';
+
+                // Animate arrow to block
+                const arrowToBlock = document.querySelector(`.layer-arrow-${blockLayer - 1}-${blockLayer}`);
+                if (blockLayer > 1 && arrowToBlock) {
+                    arrowToBlock.classList.remove('arrow-path');
+                    arrowToBlock.classList.add('arrow-block');
+                }
+            }, delays[blockLayer - 1]);
+        }
+
+        function updateDetailPanel() {
+            const contentDiv = document.getElementById('detail-content');
+
+            if (selectedLayer === null) {
+                // Show scenario info
+                const scenario = scenarios[currentScenario];
+                contentDiv.innerHTML = `
+                    <div class="panel-section">
+                        <div class="section-label">Current Scenario</div>
+                        <div style="font-size: 1.1em; font-weight: bold; margin: 10px 0; color: #60a5fa;">
+                            ${scenario.name}
+                        </div>
+                        <p style="color: #cbd5e1; font-size: 0.9em; line-height: 1.5;">
+                            ${scenario.description}
+                        </p>
+                    </div>
+                    ${scenario.blockLayer ? `
+                        <div class="panel-section">
+                            <div class="section-label">Block Point</div>
+                            <div style="color: #ef4444; font-weight: bold; margin: 8px 0;">
+                                Layer ${scenario.blockLayer}: ${layerDetails[scenario.blockLayer].name}
+                            </div>
+                            <div style="color: #fca5a5; font-size: 0.9em;">
+                                ${scenario.blockReason}
+                            </div>
+                        </div>
+                    ` : `
+                        <div class="panel-section">
+                            <div class="section-label">Result</div>
+                            <div style="color: #22c55e; font-weight: bold; margin: 8px 0;">
+                                ✓ Request Approved
+                            </div>
+                            <p style="color: #cbd5e1; font-size: 0.9em;">All 5 enforcement layers passed. Tool execution authorized.</p>
+                        </div>
+                    `}
+                    <div class="panel-section">
+                        <div class="section-label">How It Works</div>
+                        <p style="color: #cbd5e1; font-size: 0.9em; line-height: 1.6;">
+                            MCPS intercepts tool calls via LangChain callbacks and enforces 5 sequential security layers. Each layer checks a specific aspect of the request. If any layer fails, the request is blocked immediately.
+                        </p>
+                    </div>
+                `;
+            } else {
+                // Show layer details
+                const layer = layerDetails[selectedLayer];
+                const statusClass = layer.status === 'strong' ? 'status-strong' : 'status-warning';
+                const statusText = layer.status === 'strong' ? 'Strong ✅' : 'Needs Work ⚠️';
+
+                contentDiv.innerHTML = `
+                    <div class="panel-title">${layer.name}</div>
+                    <div class="panel-section">
+                        <div class="section-label">Version</div>
+                        <div style="font-size: 1.1em; color: #e2e8f0;">${layer.version}</div>
+                    </div>
+                    <div class="panel-section">
+                        <div class="section-label">What It Checks</div>
+                        <ul class="check-list">
+                            ${layer.checks.map(check => `<li>${check}</li>`).join('')}
+                        </ul>
+                    </div>
+                    <div class="panel-section">
+                        <div class="section-label">Incident-Based Repair (IBR)</div>
+                        <div class="ibr-value">${layer.ibr}</div>
+                    </div>
+                    <div class="panel-section">
+                        <div class="section-label">Status</div>
+                        <span class="status-badge ${statusClass}">${statusText}</span>
+                    </div>
+                    <div class="panel-section">
+                        <div class="section-label">Protects Against</div>
+                        <div style="color: #cbd5e1; font-size: 0.9em;">
+                            ${layer.threats.map(t => `<div style="margin: 5px 0;">${t}</div>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        // Start
+        init();
+    </script>
+</body>
+</html>

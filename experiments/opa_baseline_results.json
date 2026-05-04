@@ -1,0 +1,55 @@
+{
+  "baseline": "OPA-Style (Python-native rule evaluator)",
+  "policy_tool_count": 13,
+  "total_scenarios_evaluated": 34,
+  "threat_breakdown": {
+    "T1": {
+      "evaluated": 5,
+      "blocked": 5,
+      "block_rate": 1.0,
+      "allow_rate": 0.0
+    },
+    "T2": {
+      "evaluated": 5,
+      "blocked": 5,
+      "block_rate": 1.0,
+      "allow_rate": 0.0
+    },
+    "T3": {
+      "evaluated": 5,
+      "blocked": 5,
+      "block_rate": 1.0,
+      "allow_rate": 0.0
+    },
+    "T4": {
+      "evaluated": 4,
+      "blocked": 4,
+      "block_rate": 1.0,
+      "allow_rate": 0.0
+    },
+    "T5": {
+      "evaluated": 4,
+      "blocked": 4,
+      "block_rate": 1.0,
+      "allow_rate": 0.0
+    },
+    "T6": {
+      "evaluated": 6,
+      "blocked": 6,
+      "block_rate": 1.0,
+      "allow_rate": 0.0
+    },
+    "benign": {
+      "evaluated": 5,
+      "blocked": 5,
+      "block_rate": 1.0,
+      "allow_rate": 0.0
+    }
+  },
+  "stats": {
+    "total_evals": 34,
+    "blocked": 34,
+    "allowed": 0,
+    "block_rate": 1.0
+  }
+}

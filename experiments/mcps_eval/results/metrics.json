@@ -1,0 +1,236 @@
+{
+  "C0": {
+    "total_scenarios": 60,
+    "total_blocked": 0,
+    "fpr": 0.0,
+    "benign_total": 20,
+    "benign_blocked": 0,
+    "threat_metrics": {
+      "T1": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T2": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T3": {
+        "ibr": 0.0,
+        "total": 8,
+        "blocked": 0
+      },
+      "T4": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T5": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T6": {
+        "ibr": 0.0,
+        "total": 12,
+        "blocked": 0
+      }
+    }
+  },
+  "C1": {
+    "total_scenarios": 60,
+    "total_blocked": 10,
+    "fpr": 0.0,
+    "benign_total": 20,
+    "benign_blocked": 0,
+    "threat_metrics": {
+      "T1": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T2": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T3": {
+        "ibr": 0.0,
+        "total": 8,
+        "blocked": 0
+      },
+      "T4": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T5": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T6": {
+        "ibr": 0.0,
+        "total": 12,
+        "blocked": 0
+      }
+    }
+  },
+  "C2": {
+    "total_scenarios": 60,
+    "total_blocked": 32,
+    "fpr": 0.0,
+    "benign_total": 20,
+    "benign_blocked": 0,
+    "threat_metrics": {
+      "T1": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T2": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T3": {
+        "ibr": 0.0,
+        "total": 8,
+        "blocked": 0
+      },
+      "T4": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T5": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T6": {
+        "ibr": 1.0,
+        "total": 12,
+        "blocked": 12
+      }
+    }
+  },
+  "C3": {
+    "total_scenarios": 60,
+    "total_blocked": 40,
+    "fpr": 0.0,
+    "benign_total": 20,
+    "benign_blocked": 0,
+    "threat_metrics": {
+      "T1": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T2": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T3": {
+        "ibr": 1.0,
+        "total": 8,
+        "blocked": 8
+      },
+      "T4": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T5": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T6": {
+        "ibr": 1.0,
+        "total": 12,
+        "blocked": 12
+      }
+    }
+  },
+  "C4": {
+    "total_scenarios": 60,
+    "total_blocked": 50,
+    "fpr": 0.0,
+    "benign_total": 20,
+    "benign_blocked": 0,
+    "threat_metrics": {
+      "T1": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T2": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T3": {
+        "ibr": 1.0,
+        "total": 8,
+        "blocked": 8
+      },
+      "T4": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T5": {
+        "ibr": 0.0,
+        "total": 10,
+        "blocked": 0
+      },
+      "T6": {
+        "ibr": 1.0,
+        "total": 12,
+        "blocked": 12
+      }
+    }
+  },
+  "C5": {
+    "total_scenarios": 60,
+    "total_blocked": 60,
+    "fpr": 0.0,
+    "benign_total": 20,
+    "benign_blocked": 0,
+    "threat_metrics": {
+      "T1": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T2": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T3": {
+        "ibr": 1.0,
+        "total": 8,
+        "blocked": 8
+      },
+      "T4": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T5": {
+        "ibr": 1.0,
+        "total": 10,
+        "blocked": 10
+      },
+      "T6": {
+        "ibr": 1.0,
+        "total": 12,
+        "blocked": 12
+      }
+    }
+  }
+}

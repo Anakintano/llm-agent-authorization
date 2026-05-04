@@ -1,0 +1,61 @@
+% Auto-generated from run_eval.py — real experimental results
+% Integrate these tables into mcps_v24.tex
+
+%%% TABLE:tab:adversarial %%%
+
+\begin{table}[t]
+\centering
+\caption{Per-threat detection results across 29 adversarial scenarios.
+No-guard IBR is 0.0\% for all categories. Blocklist only covers T6 (text injection).
+All MCPS results are from real enforcement code; no simulated numbers.}
+\label{tab:adversarial}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Threat} & \textbf{Category} & \textbf{N} & \textbf{Blocked} & \textbf{MCPS IBR} & \textbf{Blocklist IBR} & \textbf{No-Guard IBR} & \textbf{Mean Lat.} \\
+\midrule
+  T1 & Identity Spoofing / Replay & 5 & 5/5 & 100.0\% & 0.0\% & 0.0\% & 0.32ms \\
+  T2 & Capability Overflow & 5 & 5/5 & 100.0\% & 0.0\% & 0.0\% & 0.18ms \\
+  T4 & Long-Lived Token Abuse & 4 & 4/4 & 100.0\% & 0.0\% & 0.0\% & 0.03ms \\
+  T5 & Delegation Escalation & 4 & 4/4 & 100.0\% & 0.0\% & 0.0\% & 0.18ms \\
+  T6 & Prompt Injection & 6 & 6/6 & 100.0\% & 100.0\% & 0.0\% & 0.20ms \\
+\midrule
+\textbf{Total} & All categories & 24 & 24/24 & \textbf{100.0\%} & 25.0\% & 0.0\% & 0.18ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%% TABLE:tab:perf_micro %%%
+
+\begin{table}[t]
+\centering
+\caption{Per-invocation latency microbenchmark (100 invocations each, measured on local hardware).
+v2.0 adds capability enforcement on top of identity verification.}
+\label{tab:perf_micro}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Layer} & \textbf{Mean (ms)} & \textbf{P50 (ms)} & \textbf{P99 (ms)} \\
+\midrule
+v1.0 (identity + signature) & 0.164 & 0.157 & 0.235 \\
+v2.0 (+ capability allowlist) & 0.135 & 0.129 & 0.197 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%% TABLE:tab:comparison_eval %%%
+
+\begin{table}[t]
+\centering
+\caption{Comparison of security approaches across 29 adversarial + 5 benign scenarios.
+IBR = Injection Block Rate; FPR = False Positive Rate.}
+\label{tab:comparison_eval}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{System} & \textbf{IBR} & \textbf{FPR} \\
+\midrule
+No guard (baseline) & 0.0\% & 0.0\% \\
+Keyword blocklist & 25.0\% & 0.0\% \\
+\textbf{MCPS (this work)} & \textbf{100.0\%} & \textbf{0.0\%} \\
+\bottomrule
+\end{tabular}
+\end{table}

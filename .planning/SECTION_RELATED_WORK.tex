@@ -1,0 +1,50 @@
+% ============================================================
+% 6. RELATED WORK
+% ============================================================
+\section{Related Work}
+\label{sec:related}
+
+MCPS synthesizes insights from three distinct research traditions: capability-based authorization (systems security), delegation and authentication frameworks (security infrastructure), and agent safety (emerging AI risks). We position our contributions relative to each.
+
+\subsection{Capability-Based Authorization and Principle of Least Privilege}
+
+The principle of least privilege and capability-based access control date to Dennis and Van Horn's foundational work on multiprogrammed computations~\cite{dennis1966}. Saltzer and Schroeder's canonical ``The Protection of Information in Computer Systems''~\cite{saltzer1975} established design principles (complete mediation, open design, least privilege) that remain authoritative. Capability systems have been instantiated in operating systems (KeyKOS~\cite{keykos}, seL4~\cite{sel4}) and microkernel architectures, demonstrating practical scalability.
+
+Unlike traditional capability systems, which enforce coarse-grained access to OS resources (files, memory, devices), MCPS operates at the \textit{application operation} level. An agent does not merely have ``permission to call the payments API''; it has permission to invoke \texttt{transfer\_funds} with constrained amounts, times, and delegation chains. This fine-grained operation scoping is novel in the agent context and addresses the semantic gap between high-level role assignments and low-level operation enforcement.
+
+\subsection{Authentication, Delegation, and Token Frameworks}
+
+OAuth 2.0~\cite{rfc6749}, JSON Web Tokens~\cite{rfc7519}, and Token Exchange (RFC 8693)~\cite{rfc8693} define the standard delegation patterns in contemporary systems. These frameworks authenticate principals and associate them with broad role-based permissions (e.g., ``administrator,'' ``user'').
+
+MCPS differs by enforcing \textit{operation-scoped} permissions orthogonal to roles. A user may be an administrator globally; within an agent's constrained manifest, that user may invoke only \texttt{read\_file} on files matching a path glob. Macaroons~\cite{macaroons2014} and Z-CAP~\cite{ZCAPLinkedData2021} provide capability attenuation in token form, allowing bearer tokens to restrict themselves; MCPS integrates similar attenuation (via RFC 8693 delegation tokens with capability intersection) as Layer 5 enforcement.
+
+Zanzibar~\cite{zanzibar}, Google's production authorization system, demonstrates the practicality of fine-grained access control at scale. MCPS adopts Zanzibar's implicit-deny model (Layer 2 manifest allowlisting) and extends it with cryptographic operation-level binding (Layers 1 and 3).
+
+\subsection{LLM Agent Security and Prompt Injection Defense}
+
+Greshake et al.'s indirect prompt injection attack~\cite{greshake2023} revealed the structural vulnerability of agents processing user-controlled documents. Subsequent work (Evil Geniuses~\cite{Perez2023EvilGeniuses}, Agent Smith~\cite{AgentSmith2024}, TAP: Tree of Attacks~\cite{Mehrotra2024TAP}) cataloged jailbreak patterns and attack scalability in multi-agent systems.
+
+AgentDojo~\cite{debenedetti2025agentdojo}, a published benchmark from ETH Zurich Spylab, provides reproducible prompt injection attacks across four domains (workspace, travel, banking, slack). MCPS is evaluated against AgentDojo's attack suite, ensuring our defense is validated on published threat vectors.
+
+Existing defenses fall into two categories: \textit{input filtering} (Guardrails~\cite{guardrails2023}, Rebuff~\cite{rebuff2023}, LLM Guard~\cite{llmguard2023}) and \textit{output constraint} (Cedar policy language~\cite{cedar2023}, Open Policy Agent~\cite{opaproject}). Input filtering detects adversarial text in prompts or documents; output constraint enforces policies on LLM-generated actions.
+
+MCPS operates as an output constraint system, but differs fundamentally: we do not trust the LLM to classify threats. Instead, we enforce \textit{what operations the agent is permitted to invoke}, making the system resilient to semantic confusion (Layer 2 implicit-deny). Unlike keyword-based input filtering, which fails on paraphrasing or indirect injection, MCPS blocks unauthorized tool calls regardless of how the LLM decided to invoke them. This shifts the threat model from detecting attack phrasing to enforcing operation boundaries.
+
+\subsection{Multi-Agent Systems, Delegation, and Collective Autonomy}
+
+Recent work on multi-agent systems focuses on coordination (AutoGen~\cite{Wu2024AutoGen}, MetaGPT~\cite{Hong2024MetaGPT}), safety in collective scenarios (NetSafe~\cite{NetSafe2024}, PsySafe~\cite{Zhang2024PsySafe}), and failure modes (Why Do Multi-Agent LLM Systems Fail?~\cite{WhyMASFail2024}). Prompt infection across agent chains~\cite{Lee2024PromptInfection} demonstrates that single-agent defenses are insufficient; multi-agent networks amplify injection attacks exponentially.
+
+MCPS Layers 5 (RFC 8693 delegation with capability intersection) and 6 (multi-agent viral infection tracking) address delegation safety and collective autonomy (threat categories T7--T9). However, full validation of T7--T9 scenarios (capability drift across delegation chains, multi-agent cycle detection) remains future work beyond the scope of this evaluation. We document this honestly in the limitations section.
+
+\subsection{Summary: Where MCPS Fits}
+
+Existing work provides essential building blocks: capability theory (Dennis \& Van Horn, Saltzer \& Schroeder), delegation frameworks (RFC 8693, Macaroons), and agent threat catalogs (AgentDojo, Evil Geniuses). MCPS synthesizes these into a practical, zero-application-code-change framework uniquely suited to LLM agents by:
+
+\begin{enumerate}
+\item Operating at the \textit{operation level}, not role level, enabling fine-grained constraints independent of semantics.
+\item Integrating with LangChain callbacks (not requiring application rewrites), making deployment frictionless for existing agents.
+\item Combining real-world attack validation (AgentDojo benchmark) with honest acknowledgment of synthetic scenarios for edge-case testing.
+\item Explicitly addressing multi-agent delegation (Layer 5) and collective autonomy (Layers 6, deferred).
+\end{enumerate}
+
+Unlike pure input filtering, MCPS is immune to adversarial phrasing. Unlike pure role-based access control, MCPS enforces operation-scoped constraints. Unlike distributed capability systems, MCPS requires zero application-level code changes. This combination of security, practicality, and integration simplicity positions MCPS as a bridge between theoretical capability security and practical autonomous agent deployment.

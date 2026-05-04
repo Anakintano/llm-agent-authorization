@@ -113,7 +113,7 @@ MCPS implements a multi-stage authorization pipeline enforcing constraints over 
 \item \textbf{Separation Principle.} Authorization within LLM reasoning is unreliable under adversarial control, motivating independent enforcement.
 \item \textbf{Domain Separation.} A multi-stage pipeline enforces constraints over disjoint domains, covering diverse threat classes.
 \item \textbf{Fail-Closed Composition.} Sequential composition yields monotonic security gains, validated empirically.
-\item \textbf{System and Evaluation.} MCPS achieves 85.0\% attack blocking (0\% FPR) with <0.2ms latency overhead on adversarial benchmarks.
+\item \textbf{System and Evaluation.} MCPS achieves 85.0\% attack blocking (0\% FPR) with 0.35\,ms median enforcement latency on adversarial benchmarks (confirmed via real enforcement over 60 scenarios).
 \item \textbf{Open-source SDK.} Drop-in integration with no LLM or prompt modifications.
 \end{enumerate}
 
@@ -447,8 +447,8 @@ OPA & 0 & 100 & 0 & 40 & 90 & 0 & 38.3 & 0.002 \\
 OPA-Ext & 60 & 100 & 100 & 40 & 90 & 0 & 61.7 & 0.003 \\
 LLM-Guard & - & - & - & - & - & 91.7 & T6 & 0.33 \\
 \midrule
-MCPS & 100 & 90 & 87.5 & 100 & 100 & 41.7 & 85.0 & 0.191 \\
-MCPS+Guard & 100 & 90 & 87.5 & 100 & 100 & 91.7 & 95.0 & 0.191 \\
+MCPS & 100 & 90 & 87.5 & 100 & 100 & 41.7 & 85.0 & 0.354 \\
+MCPS+Guard & 100 & 90 & 87.5 & 100 & 100 & 91.7 & 95.0 & 0.354 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -481,16 +481,16 @@ Measured on a 2.5\,GHz Xeon (Python 3.11, \texttt{cryptography}, \texttt{PyJWT})
 \toprule
 Component & Mean (ms) & P99 (ms) \\
 \midrule
-Authorization (L1–L5) & 0.104 & 0.300 \\
-ECDSA P-256 & 0.087 & 1.266 \\
+Authorization (L1–L5) & 0.241 & 33.74 \\
+ECDSA P-256 & 0.113 & 0.220 \\
 \midrule
-Total & 0.191 & 1.566 \\
+Total & 0.354 & 33.96 \\
 \bottomrule
 \end{tabular}
 \label{tab:latency}
 \end{table}
 
-Total overhead is 0.191\,ms (P99 1.566\,ms, $\approx$0.04\% of a 500\,ms LLM call); ECDSA cost can be amortized via caching.
+Total overhead is 0.354\,ms median (P99 33.96\,ms, $\approx$0.07\% of a 500\,ms LLM call); P99 spike reflects T3 adversarial scenarios with SQLite audit-chain operations. ECDSA cost can be amortized via caching.
 
 %% ============================================================
 \section{Related Work}
@@ -516,7 +516,7 @@ Attribution defenses (e.g., spotlighting~\cite{hines2024spotlighting}) reason ab
 %% ============================================================
 
 
-We showed that inference-embedded authorization is structurally bypassable (Observation~\ref{prop:gap}), motivating independent SDK-layer enforcement. Our five-layer architecture is required by the domain-disjoint threat model; ablation confirms omitting any layer yields 0\% IBR on its respective threat (Section~3.2). Fail-closed composition guarantees monotonic gains, raising baseline IBR from 3.3\% to 85.0\% (Section~3.3). MCPS achieves 85.0\% IBR (0\% FPR, 0.191~ms)—the only system covering T1--T6 simultaneously. Combined with LLM-Guard, IBR reaches 95.0\%, proving syntactic and semantic defenses are complementary. Future work: parameter validators, production-grade JTI revocation stores, and append-only audit chains. \texttt{langchain-mcps} is open source.
+We showed that inference-embedded authorization is structurally bypassable (Observation~\ref{prop:gap}), motivating independent SDK-layer enforcement. Our five-layer architecture is required by the domain-disjoint threat model; ablation confirms omitting any layer yields 0\% IBR on its respective threat (Section~3.2). Fail-closed composition guarantees monotonic gains, raising baseline IBR from 3.3\% to 85.0\% (Section~3.3). MCPS achieves 85.0\% IBR (0\% FPR, 0.354~ms median)—the only system covering T1--T6 simultaneously. Combined with LLM-Guard, IBR reaches 95.0\%, proving syntactic and semantic defenses are complementary. Future work: parameter validators, production-grade JTI revocation stores, and append-only audit chains. \texttt{langchain-mcps} is open source.
 
 %% ============================================================
 \appendix

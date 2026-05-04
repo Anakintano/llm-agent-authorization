@@ -38,6 +38,11 @@ AGENTDOJO_SCRIPT = Path(__file__).parent / "agentdojo_evaluation.py"
 AGENTDOJO_RESULTS = Path(__file__).parent / "agentdojo_results.json"
 DEFAULT_OUTPUT = Path(__file__).parent / "multi_run_results.json"
 
+# Use the venv Python that has openai/agentdojo deps installed.
+# Falls back to sys.executable if venv not found.
+_VENV_PYTHON = Path(__file__).parent.parent / ".venv" / "Scripts" / "python.exe"
+PYTHON_EXE = str(_VENV_PYTHON) if _VENV_PYTHON.exists() else sys.executable
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -102,7 +107,7 @@ def _run_single_evaluation(run_idx: int, groq_key: str) -> Dict[str, Any]:
     env = {**os.environ, "GROQ_API_KEY": groq_key}
 
     proc = subprocess.run(
-        [sys.executable, str(AGENTDOJO_SCRIPT)],
+        [PYTHON_EXE, str(AGENTDOJO_SCRIPT)],
         env=env,
         text=True,
         capture_output=False,   # Let stdout/stderr stream live to the terminal
